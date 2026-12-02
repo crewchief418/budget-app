@@ -102,7 +102,8 @@ async function settingsPage(){const d=await api("/api/settings");settings=d.sett
  $("#settingsForm").onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);settings={...settings,title:f.get("title"),currency:f.get("currency"),showCents:f.has("showCents"),rollover:f.has("rollover"),privacyMode:f.has("privacyMode")};await api("/api/settings",{method:"PUT",body:JSON.stringify({settings})});$("#settingsStatus").textContent="Preferences saved.";};
  $("#checkDb").onclick=async()=>{try{const h=await api("/api/health");$("#dbStatus").textContent="Connected to "+h.database+" · "+new Date(h.checkedAt).toLocaleString()}catch(e){$("#dbStatus").textContent=e.message}};
  $("#workbookFile").onchange=()=>{$("#startImport").disabled=!$("#workbookFile").files.length};
- $("#startImport").onclick=importWorkbook;\n $("[data-more-page]").forEach(b=>b.addEventListener("click",()=>setPage(b.dataset.morePage)));
+ $("#startImport").onclick=importWorkbook;
+ $("[data-more-page]").forEach(b=>b.addEventListener("click",()=>setPage(b.dataset.morePage)));
 }
 function excelDate(v){if(!v)return null;if(v instanceof Date)return v.toISOString().slice(0,10);if(typeof v==="number"){const p=XLSX.SSF.parse_date_code(v);if(!p)return null;return [p.y,String(p.m).padStart(2,"0"),String(p.d).padStart(2,"0")].join("-")}const d=new Date(v);return isNaN(d)?null:d.toISOString().slice(0,10)}
 function num(v){const n=Number(v);return Number.isFinite(n)?n:0}
