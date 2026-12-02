@@ -1,729 +1,142 @@
-<!DOCTYPE html>
-<? 
-   // --- UNIVERSAL SETTINGS BLOCK ---
-   var safeSettings = (typeof settings !== 'undefined') ? settings : { 
-      theme: 'dark', title: 'Moran Budget', currency: 'USD', showCents: true, dateFormat: 'MM/DD', lowBalance: 0
-   }; 
-   var curr = (typeof currencySettings !== 'undefined') ? currencySettings : { code: 'USD', symbol: '$' };
-
-   // --- VISIBILITY LOGIC (MOBILE TOGGLES) ---
-   var showDebt = (safeSettings.mobDebt !== false) ? "flex" : "hidden lg:flex";
-   var showBill = (safeSettings.mobBill !== false) ? "flex" : "hidden lg:flex";
-   var showPay  = (safeSettings.mobPay  !== false) ? "flex" : "hidden lg:flex";
-   var showGoal = (safeSettings.mobGoal !== false) ? "flex" : "hidden lg:flex";
-   var showNet  = (safeSettings.mobNet  !== false) ? "flex" : "hidden lg:flex";
-
-   // --- DATA PREP ---
-   var safeAccounts = (typeof accounts !== 'undefined') ? accounts : []; 
-   var safeBalances = (typeof accountBalances !== 'undefined') ? accountBalances : {};
-   var safeRecent = (typeof recentTransactions !== 'undefined') ? recentTransactions : [];
-   var safeChartData = (typeof chartData !== 'undefined') ? chartData : [];
-   var safeBreakdown = (typeof breakdownData !== 'undefined') ? breakdownData : [];
-   var billList = (typeof bills !== 'undefined') ? bills : [];
-   var nw = (typeof netWorthData !== 'undefined') ? netWorthData : { assets: 0, liabilities: 0, netWorth: 0 };
-
-   // --- HELPERS ---
-   function fmtMoney(n) {
-      if (n === null || n === undefined || n === "") return curr.symbol + "0";
-      var num = parseFloat(n);
-      if (isNaN(num)) return n;
-      var decimals = (safeSettings.showCents) ? 2 : 0;
-      return curr.symbol + num.toLocaleString('en-US', {minimumFractionDigits: decimals, maximumFractionDigits: decimals});
-   }
-
-   function fmtK(num) {
-      if (Math.abs(num) > 999) return curr.symbol + (num/1000).toFixed(0) + "k";
-      return curr.symbol + Math.round(num);
-   }
-
-   function fmtDate(d) {
-      if (!d) return "";
-      var dateObj = (d instanceof Date) ? d : new Date(d);
-      if (isNaN(dateObj.getTime())) return d;
-      var m = dateObj.getMonth() + 1;
-      var day = dateObj.getDate();
-      if (safeSettings.dateFormat === 'DD/MM') return day + "/" + m;
-      return m + "/" + day; 
-   }
-
-   function getDaysDiff(dateStr) {
-      var today = new Date(); today.setHours(0,0,0,0);
-      var due = new Date(dateStr); due.setHours(0,0,0,0);
-      return Math.ceil((due - today) / (1000 * 60 * 60 * 24)); 
-   }
-   function getDaysLabel(diff) {
-      if (diff < 0) return Math.abs(diff) + " days ago";
-      if (diff === 0) return "Today";
-      return diff + " days";
-   }
-   function getDaysColor(diff) {
-      if (diff < 0) return "bg-red-100 text-red-700 border-red-200 dark:bg-red-900/80 dark:text-red-200 dark:border-red-700"; 
-      if (diff <= 3) return "bg-orange-100 text-orange-700 border-orange-200 dark:bg-orange-900/80 dark:text-orange-200 dark:border-orange-700";
-      return "bg-gray-100 text-gray-600 border-gray-200 dark:bg-slate-700 dark:text-slate-300 dark:border-slate-600";
-   }
-
-   // --- WIDGET LOGIC ---
-   var maxVal = Math.max(nw.assets, nw.liabilities, Math.abs(nw.netWorth)) || 1;
-   var pctAsset = Math.max(5, Math.round((nw.assets / maxVal) * 100));
-   var pctLiab = Math.max(5, Math.round((nw.liabilities / maxVal) * 100));
-   var pctNet = Math.max(5, Math.round((Math.abs(nw.netWorth) / maxVal) * 100));
-   var nwColor = (nw.netWorth >= 0) ? "bg-emerald-500" : "bg-red-500";
-   var nwTextColor = (nw.netWorth >= 0) ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400";
-
-   // DEBT WIDGET HTML GENERATION
-   var debtWidgetHtml = ""; 
-   try {
-      var debtData = null;
-      if (typeof getDebtFocus === 'function') debtData = getDebtFocus();
-      if (debtData) {
-         var debtAmt = fmtMoney(debtData.amount);
-         var debtBal = fmtMoney(debtData.balance);
-
-         debtWidgetHtml = 
-           '<div onclick="openDebtPage()" class="group pl-6 border-l border-gray-300 dark:border-slate-700 py-4 lg:py-1 items-center h-auto lg:h-24 cursor-pointer select-none transition-all duration-200 hover:bg-gray-50 dark:hover:bg-slate-800/50 rounded-r-xl active:scale-95 active:bg-gray-100 dark:active:bg-slate-800 ' + showDebt + '">' +
-             '<div class="flex flex-col justify-center h-full">' +
-                '<div class="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold uppercase tracking-wider flex items-center gap-1 mb-0.5 group-hover:text-emerald-500 dark:group-hover:text-emerald-300 transition">' +
-                    '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-4-8c0-2.21 1.79-4 4-4s4 1.79 4 4-1.79 4-4 4-4-1.79-4-4z"/></svg>' +
-                    ' Debt Priority' +
-                '</div>' +
-                '<div class="flex items-center gap-3">' +
-                    '<span class="text-lg font-bold text-gray-900 dark:text-white truncate max-w-[140px] group-hover:text-blue-600 dark:group-hover:text-blue-100 transition">' + debtData.name + '</span>' +
-                    '<div class="flex flex-col items-end leading-tight">' +
-                       '<span class="text-[10px] text-gray-500 dark:text-slate-400 group-hover:text-gray-700 dark:group-hover:text-slate-300 transition">Target: <span class="text-gray-900 dark:text-white font-mono font-bold privacy-blur">' + debtAmt + '</span></span>' +
-                       '<span class="text-[10px] text-gray-500 dark:text-slate-500 group-hover:text-gray-700 dark:group-hover:text-slate-400 transition">Bal: <span class="text-red-500 dark:text-red-300 font-mono font-bold group-hover:text-red-600 dark:group-hover:text-red-200 transition privacy-blur">' + debtBal + '</span></span>' +
-                    '</div>' +
-                '</div>' +
-             '</div>' +
-             '<div class="flex flex-col justify-center h-full pl-3">' +
-                '<div class="p-1.5 rounded-full text-gray-400 dark:text-slate-600 group-hover:text-gray-600 dark:group-hover:text-white group-hover:bg-gray-100 dark:group-hover:bg-slate-700 transition-colors">' +
-                    '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor">' +
-                      '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />' +
-                    '</svg>' +
-                '</div>' +
-             '</div>' +
-           '</div>';
-      }
-   } catch(e) { debtWidgetHtml = ""; }
-
-   // SAVINGS GOAL WIDGET HTML GENERATION (UPDATED ALIGNMENT)
-   var goalWidgetHtml = "";
-   try {
-      var goalData = null;
-      if (typeof getGoalsData === 'function') {
-         var allGoals = getGoalsData();
-         if (allGoals && allGoals.length > 0) {
-            goalData = allGoals.find(function(g) { return g.isPrimary === true; });
-            if (!goalData) goalData = allGoals[0]; 
-         }
-      }
-      
-      if (goalData) {
-         var gPercent = Math.min(100, Math.max(0, (goalData.saved / goalData.target) * 100)).toFixed(0);
-         
-         goalWidgetHtml = 
-           '<div onclick="openGoalsPage()" class="group pl-6 border-l border-gray-300 dark:border-slate-700 py-4 lg:py-1 items-center h-auto lg:h-24 cursor-pointer select-none transition-all duration-200 hover:bg-gray-50 dark:hover:bg-slate-800/50 rounded-r-xl active:scale-95 active:bg-gray-100 dark:active:bg-slate-800 ' + showGoal + '">' +
-             // Content Side - FIXED ALIGNMENT HERE
-             '<div class="flex flex-col justify-center h-full min-w-[110px] items-start lg:items-center">' +
-                '<div class="text-[10px] text-amber-600 dark:text-amber-400 font-bold uppercase tracking-wider mb-1 flex items-center gap-1">' +
-                    '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 256 256" fill="currentColor"><path d="M232,128A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Zm-48,0a40,40,0,1,0-40,40A40,40,0,0,0,168,128Zm-16,0a24,24,0,1,0-24,24A24,24,0,0,0,152,128Z"></path></svg> Goal' +
-                '</div>' +
-                '<div class="text-sm font-bold text-gray-900 dark:text-white truncate max-w-[100px] mb-1">' + goalData.name + '</div>' +
-                '<div class="w-full bg-gray-200 dark:bg-slate-700 rounded-full h-1.5 overflow-hidden">' +
-                   '<div class="bg-amber-500 h-full rounded-full transition-all duration-500" style="width: ' + gPercent + '%"></div>' +
-                '</div>' +
-                '<div class="text-[9px] text-gray-500 dark:text-slate-400 font-bold mt-1 text-right w-full">' + gPercent + '%</div>' +
-             '</div>' +
-             // Arrow Side
-             '<div class="flex flex-col justify-center h-full pl-3">' +
-                '<div class="p-1.5 rounded-full text-gray-400 dark:text-slate-600 group-hover:text-gray-600 dark:group-hover:text-white group-hover:bg-gray-100 dark:group-hover:bg-slate-700 transition-colors">' +
-                    '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor">' +
-                      '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />' +
-                    '</svg>' +
-                '</div>' +
-             '</div>' +
-           '</div>';
-      }
-   } catch(e) { goalWidgetHtml = ""; }
-?>
-
-<html class="<?= (safeSettings.theme === 'dark') ? 'dark' : '' ?> <?= (safeSettings.privacyMode) ? 'privacy-active' : '' ?>">
+<!doctype html>
+<html lang="en">
 <head>
-  <base target="_top">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title><?= safeSettings.title ?></title>
-  
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  <script src="https://unpkg.com/@phosphor-icons/web"></script>
-  
-  <script>
-    tailwind.config = { darkMode: 'class', theme: { extend: {} } }
-    
-    // Client-Side Globals
-    window.serverChartData = <?!= JSON.stringify(safeChartData) ?>;
-    window.currencySettings = <?!= JSON.stringify(curr) ?>;
-    window.appSettings = <?!= JSON.stringify(safeSettings) ?>;
-    window.appTheme = "<?= safeSettings.theme ?>";
-  </script>
-
-  <style>
-    #mobile-menu { transition: transform 0.3s ease-in-out; transform: translateX(100%); }
-    #mobile-menu.open { transform: translateX(0); }
-    .backdrop { background: rgba(0,0,0,0.5); opacity: 0; transition: opacity 0.3s; pointer-events: none; }
-    .backdrop.open { opacity: 1; pointer-events: auto; }
-    .bar-fill { width: 0%; transition: width 1s ease-in-out; }
-    .v-bar { height: 0%; transition: height 1s ease-out; }
-    .bill-row-grid { display: grid; grid-template-columns: 50px 80px 1fr auto; gap: 10px; align-items: center; }
-    
-    /* Privacy Blur */
-    .privacy-active .privacy-blur { filter: blur(6px); transition: filter 0.2s; cursor: default; }
-    .privacy-active .privacy-blur:hover { filter: blur(0); }
-
-    /* Scrollbar */
-    .custom-scrollbar::-webkit-scrollbar { width: 5px; }
-    .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
-    .custom-scrollbar::-webkit-scrollbar-thumb { background-color: #cbd5e1; border-radius: 20px; }
-    .dark .custom-scrollbar::-webkit-scrollbar-thumb { background-color: #475569; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101827">
+<title>Moran Budget</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon.png">
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#111c2d;--panel2:#162338;--line:#25354b;--muted:#94a3b8;--text:#e8eef7;--green:#34d399;--blue:#60a5fa;--red:#fb7185;--amber:#fbbf24}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif}button,input,select{font:inherit}button{cursor:pointer}a{color:inherit}.app{min-height:100vh;display:grid;grid-template-columns:230px minmax(0,1fr)}aside{background:#0e1828;border-right:1px solid var(--line);padding:24px 14px;display:flex;flex-direction:column;gap:24px}.brand{display:flex;align-items:center;gap:12px;padding:0 10px;font-weight:800;font-size:17px}.brand img{width:34px;height:34px;border-radius:10px}.nav{display:grid;gap:6px}.nav button{border:0;background:transparent;color:var(--muted);text-align:left;padding:11px 12px;border-radius:10px;display:flex;align-items:center;gap:12px}.nav button:hover,.nav button.active{background:#1b2a40;color:#fff}.nav .ico{width:20px;text-align:center;font-size:16px}.side-note{margin-top:auto;color:#6f8098;font-size:11px;padding:10px}.main{min-width:0}.topbar{height:76px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:rgba(11,18,32,.85);position:sticky;top:0;z-index:4;backdrop-filter:blur(12px)}.topbar h1{font-size:19px;margin:0}.topbar .sub{font-size:12px;color:var(--muted);margin-top:3px}.content{max-width:1400px;margin:auto;padding:28px 30px 70px}.mobile-nav{display:none}.grid{display:grid;gap:16px}.cards{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:20px}.card{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:18px;min-width:0}.card-label{color:var(--muted);font-size:12px}.card-value{font-size:26px;font-weight:750;letter-spacing:-.6px;margin-top:7px}.card-note{font-size:11px;color:var(--muted);margin-top:4px}.section-grid{grid-template-columns:minmax(0,1.4fr) minmax(280px,1fr)}.section-title{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}.section-title h2{font-size:15px;margin:0}.muted{color:var(--muted)}.positive{color:var(--green)}.negative{color:var(--red)}.pill{font-size:11px;border-radius:999px;padding:4px 8px;background:#183b35;color:#6ee7b7}.pill.warn{background:#49341a;color:#fcd34d}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}th,td{text-align:left;padding:11px 10px;border-bottom:1px solid var(--line);font-size:12px}th{color:var(--muted);font-weight:600;font-size:11px}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}.empty{padding:30px;text-align:center;color:var(--muted)}.bar{height:7px;border-radius:9px;background:#26364c;overflow:hidden;margin-top:9px}.bar span{display:block;height:100%;background:var(--green);border-radius:9px}.budget-row{padding:12px 0;border-bottom:1px solid var(--line)}.budget-head{display:flex;justify-content:space-between;gap:12px}.budget-head strong{font-size:12px}.budget-head small{color:var(--muted)}.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}.btn{border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:9px;padding:9px 13px;font-weight:600}.btn.primary{background:#047857;border-color:#059669;color:white}.btn.danger{background:#431f2b;border-color:#713044;color:#fecdd3}.btn:disabled{opacity:.5;cursor:not-allowed}.field{display:grid;gap:6px}.field label{font-size:11px;color:var(--muted)}input,select{background:#0c1727;border:1px solid var(--line);color:var(--text);padding:10px 11px;border-radius:9px;min-width:0;width:100%}.form-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.form-actions{display:flex;gap:8px;align-items:end}.form-card{margin-bottom:16px}.progress{height:8px;background:#26364c;border-radius:8px;overflow:hidden}.progress>span{display:block;height:100%;background:var(--blue)}.chart-placeholder{min-height:160px;display:flex;align-items:center;justify-content:center;color:var(--muted)}.status{font-size:12px;color:var(--muted);margin-top:10px;min-height:18px}.page-head{display:flex;justify-content:space-between;align-items:flex-end;gap:15px;margin-bottom:20px}.page-head h2{font-size:20px;margin:0}.page-head p{color:var(--muted);margin:4px 0 0;font-size:12px}.right{text-align:right}.hide{display:none!important}.notice{border:1px solid #285b4e;background:#102c29;color:#a7f3d0;padding:12px;border-radius:10px;margin-bottom:16px;font-size:12px}.warning{border-color:#6b4d1b;background:#332710;color:#fde68a}.settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.setting{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}.setting input{width:auto}.file-drop{border:1px dashed #52647e;padding:25px;border-radius:12px;text-align:center}.loading{color:var(--muted);padding:30px;text-align:center}.mobile-only{display:none}
+@media(max-width:1000px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.section-grid{grid-template-columns:1fr}}
+@media(max-width:700px){.app{display:block}aside{display:none}.topbar{height:64px;padding:0 17px}.topbar h1{font-size:17px}.content{padding:18px 14px 100px}.cards{gap:9px}.card{padding:14px}.card-value{font-size:21px}.mobile-nav{display:flex;position:fixed;bottom:0;left:0;right:0;z-index:8;background:#0e1828;border-top:1px solid var(--line);padding:8px 5px calc(8px + env(safe-area-inset-bottom));justify-content:space-around}.mobile-nav button{background:transparent;border:0;color:var(--muted);font-size:10px;display:grid;justify-items:center;gap:3px;padding:4px 7px}.mobile-nav button.active{color:var(--green)}.mobile-nav span{font-size:18px}.form-grid,.settings-grid{grid-template-columns:1fr 1fr}.page-head{align-items:flex-start;flex-direction:column}.mobile-only{display:block}.hide-mobile{display:none!important}}
+@media(max-width:420px){.form-grid{grid-template-columns:1fr}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.card-value{font-size:19px}}
+</style>
 </head>
-
-<body class="bg-gray-50 text-gray-800 dark:bg-slate-950 dark:text-slate-200 min-h-screen flex flex-col transition-colors duration-300">
-
-  <header class="bg-white text-gray-900 dark:bg-slate-900 dark:text-white pt-8 pb-24 px-6 rounded-b-[2.5rem] shadow-lg relative z-0 border-b border-gray-200 dark:border-slate-800 transition-colors duration-300">
-    <div class="flex justify-between items-center mb-6">
-      <h2 class="text-2xl font-bold uppercase tracking-wider"><?= safeSettings.title ?></h2>
-      <button onclick="toggleMenu()" class="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-slate-700 transition border border-gray-200 dark:border-slate-700">
-        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
-      </button>
-    </div>
-
-    <div class="flex flex-wrap items-center justify-between gap-6 mt-2">
-      
-      <div class="flex flex-wrap items-center gap-8 self-center">
-        <div onclick="openAccountsPage()" class="group pl-6 border-l border-gray-300 dark:border-slate-700 py-4 lg:py-1 flex items-center h-auto lg:h-24 cursor-pointer select-none transition-all duration-200 hover:bg-gray-50 dark:hover:bg-slate-800/50 rounded-r-xl active:scale-95">
-           <div class="flex flex-col justify-center h-full">
-             <div class="text-[10px] text-blue-600 dark:text-blue-400 font-bold uppercase tracking-wider flex items-center gap-1 mb-1.5">
-                 <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M21 18v1c0 1.1-.9 2-2 2H5c-1.11 0-2-.9-2-2V5c0-1.1.89-2 2-2h14c1.1 0 2 .9 2 2v1h-9c-1.11 0-2 .9-2 2v8c0 1.1.89 2 2 2h9zm-9-2h10V8H12v8zm4-2.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/></svg>
-                 Accounts
-             </div>
-             <div class="flex flex-col gap-1">
-                 <? for (var i = 0; i < safeAccounts.length; i++) { 
-                      var accName = safeAccounts[i];
-                      var rawBal = safeBalances[accName] || "$0.00";
-                      var cleanBal = parseFloat(rawBal.replace(/[^0-9.-]+/g,""));
-                      var displayBal = fmtMoney(cleanBal);
-                      var displayName = accName.split(' - ')[0].trim();
-                      
-                      // Low Balance Logic
-                      var balColor = "text-gray-800 dark:text-white";
-                      if (cleanBal < safeSettings.lowBalance) {
-                          balColor = "text-red-600 dark:text-red-400 font-bold";
-                      }
-                  ?>
-                    <div class="flex justify-between items-baseline gap-4">
-                      <span class="text-xs text-gray-500 dark:text-slate-400"><?= displayName ?></span>
-                      <span class="text-sm font-bold font-mono <?= balColor ?> privacy-blur"><?= displayBal ?></span>
-                    </div>
-                  <? } ?>
-             </div>
-           </div>
-           <div class="flex flex-col justify-center h-full pl-3">
-              <div class="p-1.5 rounded-full text-gray-400 dark:text-slate-600 group-hover:text-blue-600 dark:group-hover:text-white transition-colors">
-                 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
-              </div>
-           </div>
-        </div>
-        
-        <?!= debtWidgetHtml ?>
-      </div>
-
-      <? if (billList.length > 0) { 
-           var billsLeft = billList.slice(0, 3);
-           var billsRight = billList.slice(3, 6); 
-      ?>
-      <div onclick="openRecurringPage()" class="group w-full lg:w-auto mt-6 lg:mt-0 lg:px-6 lg:border-l border-gray-300 dark:border-slate-700 cursor-pointer select-none transition-all duration-200 hover:bg-gray-50 dark:hover:bg-slate-800/50 rounded-r-xl active:scale-95 py-4 lg:py-2 flex items-center h-auto lg:h-24 <?= showBill ?>">
-        <div class="flex items-center justify-between h-full w-full">
-          <div class="flex-grow">
-            <div class="text-[10px] text-orange-600 dark:text-orange-400 font-bold uppercase tracking-wider mb-2 flex items-center gap-1">
-              <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" fill="currentColor" viewBox="0 0 24 24"><path d="M11.587 1.019a.75.75 0 01.826 0l10.5 8a.75.75 0 01-.413 1.356H2.5a.75.75 0 01-.413-1.356l10.5-8zM2.5 12a.75.75 0 01.75-.75h17.5a.75.75 0 010 1.5H3.25a.75.75 0 01-.75-.75zm3 5a.75.75 0 01.75-.75h11.5a.75.75 0 010 1.5H6.25a.75.75 0 01-.75-.75z"/></svg>
-              Upcoming Bills
-            </div>
-            <div class="flex flex-col lg:flex-row gap-4 lg:gap-8">
-              <div class="flex flex-col w-full lg:w-1/2 gap-1.5">
-                 <? for (var b=0; b < billsLeft.length; b++) { 
-                      var bill = billsLeft[b];
-                      var dStr = fmtDate(bill.date);
-                      var amtStr = fmtMoney(bill.amount);
-                      var daysDiff = getDaysDiff(bill.date);
-                      var daysTxt = getDaysLabel(daysDiff);
-                      var daysColor = getDaysColor(daysDiff);
-                  ?>
-                    <div class="bill-row-grid text-[11px] leading-tight border-b border-gray-100 dark:border-slate-800 pb-1 last:border-0">
-                        <span class="text-gray-400 dark:text-slate-500 font-mono"><?= dStr ?></span>
-                        <span class="<?= daysColor ?> rounded px-1.5 py-0.5 text-center font-medium shadow-sm border"><?= daysTxt ?></span>
-                        <span class="text-gray-700 dark:text-slate-200 font-semibold truncate"><?= bill.desc ?></span>
-                        <span class="text-gray-900 dark:text-white font-bold text-right privacy-blur"><?= amtStr ?></span>
-                    </div>
-                 <? } ?>
-              </div>
-              <? if (billsRight.length > 0) { ?>
-              <div class="flex flex-col w-full lg:w-1/2 gap-1.5 pt-2 border-t border-gray-100 dark:border-slate-800 lg:pt-0 lg:border-t-0 lg:border-l border-gray-200 dark:lg:border-slate-700 lg:pl-6">
-                 <? for (var b=0; b < billsRight.length; b++) { 
-                      var bill = billsRight[b];
-                      var dStr = fmtDate(bill.date);
-                      var amtStr = fmtMoney(bill.amount);
-                      var daysDiff = getDaysDiff(bill.date);
-                      var daysTxt = getDaysLabel(daysDiff);
-                      var daysColor = getDaysColor(daysDiff);
-                  ?>
-                    <div class="bill-row-grid text-[11px] leading-tight border-b border-gray-100 dark:border-slate-800 pb-1 last:border-0">
-                        <span class="text-gray-400 dark:text-slate-500 font-mono"><?= dStr ?></span>
-                        <span class="<?= daysColor ?> rounded px-1.5 py-0.5 text-center font-medium shadow-sm border"><?= daysTxt ?></span>
-                        <span class="text-gray-700 dark:text-slate-200 font-semibold truncate"><?= bill.desc ?></span>
-                        <span class="text-gray-900 dark:text-white font-bold text-right privacy-blur"><?= amtStr ?></span>
-                    </div>
-                 <? } ?>
-              </div>
-              <? } ?>
-            </div>
-          </div>
-          <div class="flex flex-col justify-center h-full pl-4">
-            <div class="p-1.5 rounded-full text-gray-400 dark:text-slate-600 group-hover:text-blue-600 dark:group-hover:text-white transition-colors">
-              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
-            </div>
-          </div>
-        </div>
-      </div>
-      <? } ?>
-
-      <div class="flex flex-col lg:flex-row items-start lg:items-center gap-6 lg:gap-8 w-full lg:w-auto lg:ml-auto mt-6 lg:mt-0">
-      
-        <? 
-           var pdDate = safeSettings.paydayNext;
-           var pdFreq = safeSettings.paydayFreq || "Bi-Weekly";
-           var pdDiff = -1;
-           var pdLabel = "Not Set";
-           
-           if (pdDate) {
-              var today = new Date(); today.setHours(0,0,0,0);
-              var nextPay = new Date(pdDate); nextPay.setHours(0,0,0,0);
-              var parts = pdDate.split("-");
-              if (parts.length === 3) nextPay = new Date(parts[0], parts[1]-1, parts[2]);
-
-              while (nextPay < today) {
-                 if (pdFreq === "Weekly") nextPay.setDate(nextPay.getDate() + 7);
-                 else if (pdFreq === "Bi-Weekly") nextPay.setDate(nextPay.getDate() + 14);
-                 else if (pdFreq === "Monthly") nextPay.setMonth(nextPay.getMonth() + 1);
-              }
-              pdDiff = Math.ceil((nextPay - today) / (1000 * 60 * 60 * 24));
-              if (pdDiff === 0) pdLabel = "TODAY";
-              else if (pdDiff === 1) pdLabel = "Tomorrow";
-              else pdLabel = pdDiff + " Days";
-           }
-        ?>
-        <? if (pdDate) { ?>
-        <div class="group items-center h-auto lg:h-24 lg:pl-6 lg:border-l border-gray-300 dark:border-slate-700 cursor-default select-none transition-all duration-200 py-4 lg:py-0 <?= showPay ?>">
-           <div class="flex flex-col items-start lg:items-center justify-center h-full min-w-[100px]">
-              <div class="text-[10px] text-purple-600 dark:text-purple-400 font-bold uppercase tracking-wider mb-1 flex items-center gap-1">
-                 <i class="ph ph-money text-lg"></i> Payday
-              </div>
-              <div class="text-2xl font-bold text-gray-900 dark:text-white leading-none mb-1">
-                 <?= pdLabel ?>
-              </div>
-              <? if (pdDiff > 0) { ?>
-                 <div class="w-full bg-gray-200 dark:bg-slate-700 rounded-full h-1.5 mt-1 overflow-hidden">
-                    <? var progress = Math.max(0, Math.min(100, 100 - (pdDiff * 5))); ?>
-                    <div class="bg-purple-500 h-full rounded-full transition-all duration-500" style="width: <?= progress ?>%"></div>
-                 </div>
-              <? } else { ?>
-                 <div class="text-[10px] text-emerald-500 font-bold animate-pulse">Check Account!</div>
-              <? } ?>
-           </div>
-        </div>
-        <? } ?>
-
-        <?!= goalWidgetHtml ?>
-
-        <div onclick="openInsightsPage()" class="group items-center gap-2 lg:gap-4 lg:pl-6 lg:border-l border-gray-300 dark:border-slate-700 h-auto lg:h-24 cursor-pointer select-none transition-all duration-200 hover:bg-gray-50 dark:hover:bg-slate-800/50 rounded-r-xl active:scale-95 py-4 lg:py-0 <?= showNet ?>">
-           <div class="flex items-end gap-3 lg:gap-4 h-full pb-2">
-               <div class="flex flex-col items-center justify-end h-full w-8">
-                  <div class="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 mb-1 privacy-blur"><?= fmtK(nw.assets) ?></div>
-                  <div class="w-full bg-emerald-500 rounded-t-sm v-bar relative opacity-90 group-hover:opacity-100 transition" style="height: 0%" data-height="<?= pctAsset ?>%"></div>
-                  <div class="text-[10px] text-gray-400 dark:text-slate-500 font-bold mt-1 tracking-wider">AST</div>
-               </div>
-               <div class="flex flex-col items-center justify-end h-full w-8">
-                  <div class="text-[10px] font-bold text-red-600 dark:text-red-400 mb-1 privacy-blur"><?= fmtK(nw.liabilities) ?></div>
-                  <div class="w-full bg-red-500 rounded-t-sm v-bar relative opacity-90 group-hover:opacity-100 transition" style="height: 0%" data-height="<?= pctLiab ?>%"></div>
-                  <div class="text-[10px] text-gray-400 dark:text-slate-500 font-bold mt-1 tracking-wider">LIA</div>
-               </div>
-               <div class="flex flex-col items-center justify-end h-full w-8">
-                  <div class="text-[10px] font-bold <?= nwTextColor ?> mb-1 privacy-blur"><?= fmtK(nw.netWorth) ?></div>
-                  <div class="w-full <?= nwColor ?> rounded-t-sm v-bar relative opacity-90 group-hover:opacity-100 transition" style="height: 0%" data-height="<?= pctNet ?>%"></div>
-                  <div class="text-[10px] text-gray-400 dark:text-slate-500 font-bold mt-1 tracking-wider">NET</div>
-               </div>
-           </div>
-           <div class="flex flex-col justify-center h-full pl-1">
-              <div class="p-1.5 rounded-full text-gray-400 dark:text-slate-600 group-hover:text-blue-600 dark:group-hover:text-white transition-colors">
-                 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
-              </div>
-           </div>
-        </div>
-
-      </div> </div>
-  </header>
-
-  <main class="flex-grow px-4 -mt-12 relative z-10 pb-24 space-y-6">
-    <div class="flex flex-col lg:flex-row gap-6">
-      
-      <div class="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-lg border border-gray-100 dark:border-slate-700/50 w-full lg:w-1/2 transition-colors duration-300">
-        <div onclick="openBudgetPage()" class="flex justify-between items-center mb-6 border-b border-gray-100 dark:border-slate-700 pb-3 cursor-pointer group active:opacity-60 transition-all">
-          <h3 class="font-bold text-gray-900 dark:text-white group-hover:text-blue-500 dark:group-hover:text-blue-400 transition flex items-center gap-2">
-              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" class="text-purple-500 dark:text-purple-400"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z" /></svg>
-              Spending Breakdown
-          </h3>
-          <div class="flex items-center gap-1 text-xs font-bold text-blue-500 dark:text-blue-400">
-              <span>View Monthly Budget</span>
-              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-3 h-3"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" /></svg>
-          </div>
-        </div>
-        <div class="space-y-5 min-h-[150px]">
-          <? 
-             var colors = ['bg-blue-500', 'bg-purple-500', 'bg-emerald-500', 'bg-orange-500', 'bg-pink-500'];
-             if (safeBreakdown.length === 0) { 
-          ?>
-             <p class="text-gray-400 dark:text-slate-500 italic text-sm text-center py-4">No spending data available.</p>
-          <? } else {
-               safeBreakdown.sort(function(a, b) { return b.value - a.value; });
-               for (var j = 0; j < safeBreakdown.length; j++) {
-                 var item = safeBreakdown[j]; 
-                 var colorClass = colors[j % colors.length];
-                 var displayAmt = fmtMoney(item.value);
-                 var limit = item.limit || 0;
-                 var pctText = "";
-                 var barWidth = 0;
-                 var textColor = "text-gray-400 dark:text-slate-400"; 
-
-                 if (limit > 0) {
-                    var pct = Math.round((item.value / limit) * 100);
-                    pctText = "(" + pct + "%)";
-                    barWidth = Math.min(pct, 100); 
-                    if (pct > 100) textColor = "text-red-500 dark:text-red-400 font-bold";
-                 } else {
-                    pctText = "(Unplanned)";
-                    barWidth = 100; 
-                    colorClass = "bg-gray-400 dark:bg-slate-500"; 
-                 }
-          ?>
-            <div>
-              <div class="flex justify-between text-xs font-semibold mb-1.5 text-gray-700 dark:text-slate-300">
-                <span><?= item.label ?></span>
-                <span>
-                   <span class="privacy-blur"><?= displayAmt ?></span>
-                   <span class="<?= textColor ?> font-normal ml-1"><?= pctText ?></span>
-                </span>
-              </div>
-              <div class="w-full bg-gray-100 dark:bg-slate-700 rounded-full h-2.5 overflow-hidden">
-                <div class="<?= colorClass ?> h-2.5 rounded-full bar-fill" style="width: 0%" data-width="<?= barWidth ?>%"></div>
-              </div>
-            </div>
-          <? }} ?>
-        </div>
-      </div>
-
-      <div class="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-lg border border-gray-100 dark:border-slate-700/50 w-full lg:w-1/2 flex flex-col items-center transition-colors duration-300">
-        <div onclick="openSpendingTrendsPage()" class="w-full flex justify-between items-center mb-6 border-b border-gray-100 dark:border-slate-700 pb-3 cursor-pointer group active:opacity-60 transition-all">
-          <h3 class="font-bold text-gray-900 dark:text-white group-hover:text-blue-500 dark:group-hover:text-blue-400 transition flex items-center gap-2">
-              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" class="text-emerald-500 dark:text-emerald-400"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.488 9H15V3.512A9.025 9.025 0 0120.488 9z" /></svg>
-              Distribution
-          </h3>
-          <div class="flex items-center gap-1 text-xs font-bold text-blue-500 dark:text-blue-400">
-              <span>View Spending Trends</span>
-              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-3 h-3"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" /></svg>
-          </div>
-        </div>
-        <div class="relative w-full h-64 flex items-center justify-center">
-          <canvas id="budgetPieChart"></canvas>
-        </div>
-      </div>
-    </div>
-
-    <div class="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-lg border border-gray-100 dark:border-slate-700/50 transition-colors duration-300">
-      <h3 onclick="openAccountModal()" class="mb-4 flex items-center justify-between border-b border-gray-100 dark:border-slate-700 pb-3 cursor-pointer transition select-none group">
-        <div class="flex items-center gap-2 font-bold text-gray-900 dark:text-white group-hover:text-blue-500 dark:group-hover:text-blue-400 transition">
-            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" class="text-blue-500 dark:text-blue-400"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-            Recent Activity
-        </div>
-        <div class="flex items-center gap-1 text-xs font-bold text-blue-500 dark:text-blue-400">
-            <span>See Last 30</span>
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-3 h-3"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" /></svg>
-        </div>
-      </h3>
-      <ul class="divide-y divide-gray-100 dark:divide-slate-700">
-        <? if (safeRecent.length === 0) { ?>
-           <li class="py-6 text-center text-gray-400 dark:text-slate-500 text-sm">No recent transactions found.</li>
-        <? } else {
-             for (var k = 0; k < safeRecent.length; k++) {
-               var tx = safeRecent[k];
-               var amtColor = tx.isExpense ? "text-gray-800 dark:text-slate-200" : "text-emerald-600 dark:text-emerald-400";
-               var txAmount = fmtMoney(tx.amount.replace('$','')); // Clean and format
-        ?>
-          <li class="py-4 flex justify-between items-center group hover:bg-gray-50 dark:hover:bg-slate-700/50 transition rounded-lg px-2">
-            <div class="flex items-center gap-4">
-              <div class="w-10 h-10 rounded-full bg-gray-100 dark:bg-slate-700 flex items-center justify-center text-gray-500 dark:text-slate-300 text-xs font-bold shadow-sm">
-                <?= fmtDate(tx.date) ?>
-              </div>
-              <div class="overflow-hidden">
-                <p class="text-sm font-bold text-gray-800 dark:text-slate-200 truncate w-40"><?= tx.desc ?></p>
-                <div class="flex items-center gap-2 mt-0.5">
-                  <span class="text-[10px] bg-gray-100 dark:bg-slate-900 px-2 py-0.5 rounded text-gray-500 dark:text-slate-400 font-medium"><?= tx.account ?></span>
-                  <span class="text-xs text-gray-400 dark:text-slate-500 truncate"><?= tx.category ?></span>
-                </div>
-              </div>
-            </div>
-            <span class="text-base font-bold font-mono <?= amtColor ?> privacy-blur"><?= txAmount ?></span>
-          </li>
-        <? }} ?>
-      </ul>
-    </div>
-  </main>
-
-  <div class="fixed bottom-6 right-6 z-30">
-    <a id="fab-add" href="#" class="flex items-center justify-center w-16 h-16 bg-blue-600 text-white rounded-full shadow-xl shadow-blue-900/50 hover:bg-blue-500 active:scale-95 transition transform border border-blue-500">
-      <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-    </a>
-  </div>
-
-  <div id="menu-backdrop" class="backdrop fixed inset-0 z-40" onclick="toggleMenu()"></div>
-  
-  <div id="mobile-menu" class="fixed top-0 right-0 h-full w-80 bg-white dark:bg-slate-900 shadow-2xl z-50 p-6 rounded-l-3xl flex flex-col border-l border-gray-200 dark:border-slate-800 transition-colors duration-300">
-    <div class="flex justify-between items-center mb-8 border-b border-gray-100 dark:border-slate-800 pb-4">
-       <span class="text-lg font-bold text-gray-900 dark:text-white">Menu</span>
-       <button onclick="toggleMenu()" class="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-slate-800 transition text-gray-500 dark:text-slate-400">
-         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
-       </button>
-    </div>
-    
-    <div class="flex flex-col gap-3 flex-grow overflow-y-auto content-start pr-2 custom-scrollbar">
-
-      <div class="flex items-center gap-4 my-1"><hr class="flex-grow border-t border-gray-200 dark:border-slate-800"><span class="text-[10px] uppercase font-bold text-gray-400 dark:text-slate-500 tracking-wider">View</span><hr class="flex-grow border-t border-gray-200 dark:border-slate-800"></div>
-      
-      <a id="link-trends" href="#" class="flex items-center gap-4 p-3 bg-blue-50 dark:bg-blue-900/20 border border-blue-100 dark:border-blue-800/50 rounded-2xl text-blue-600 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/40 transition">
-        <div class="bg-white dark:bg-slate-800 p-2 rounded-xl shadow-sm"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z" /></svg></div><span class="font-bold text-sm">Weekly Trends</span>
-      </a>
-      <a id="link-analysis" href="#" class="flex items-center gap-4 p-3 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-100 dark:border-emerald-800/50 rounded-2xl text-emerald-600 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition">
-        <div class="bg-white dark:bg-slate-800 p-2 rounded-xl shadow-sm"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg></div><span class="font-bold text-sm">Weekly Analysis</span>
-      </a>
-      <a id="link-calendar" href="#" class="flex items-center gap-4 p-3 bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-100 dark:border-indigo-800/50 rounded-2xl text-indigo-600 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition">
-        <div class="bg-white dark:bg-slate-800 p-2 rounded-xl shadow-sm"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg></div><span class="font-bold text-sm">Budget Calendar</span>
-      </a>
-      
-      <a id="link-goals" href="#" class="flex items-center gap-4 p-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-100 dark:border-amber-800/50 rounded-2xl text-amber-600 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/40 transition">
-        <div class="bg-white dark:bg-slate-800 p-2 rounded-xl shadow-sm">
-           <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" /> 
-           </svg>
-        </div>
-        <span class="font-bold text-sm">Savings Goals</span>
-      </a>
-      <a id="link-scheduled-trans" href="#" class="flex items-center gap-4 p-3 bg-purple-50 dark:bg-purple-900/20 border border-purple-100 dark:border-purple-800/50 rounded-2xl text-purple-600 dark:text-purple-300 hover:bg-purple-100 dark:hover:bg-purple-900/40 transition">
-        <div class="bg-white dark:bg-slate-800 p-2 rounded-xl shadow-sm"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" /></svg></div><span class="font-bold text-sm">Scheduled</span>
-      </a>
-      
-      <div class="flex items-center gap-4 my-1"><hr class="flex-grow border-t border-gray-200 dark:border-slate-800"><span class="text-[10px] uppercase font-bold text-gray-400 dark:text-slate-500 tracking-wider">Manage</span><hr class="flex-grow border-t border-gray-200 dark:border-slate-800"></div>
-
-      <a id="link-autocat" href="#" class="flex items-center gap-4 p-3 bg-cyan-50 dark:bg-cyan-900/20 border border-cyan-100 dark:border-cyan-800/50 rounded-2xl text-cyan-600 dark:text-cyan-300 hover:bg-cyan-100 dark:hover:bg-cyan-900/40 transition">
-        <div class="bg-white dark:bg-slate-800 p-2 rounded-xl shadow-sm"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg></div><span class="font-bold text-sm">AutoCat Rules</span>
-      </a>
-      <a id="link-cats" href="#" class="flex items-center gap-4 p-3 bg-pink-50 dark:bg-pink-900/20 border border-pink-100 dark:border-pink-800/50 rounded-2xl text-pink-600 dark:text-pink-300 hover:bg-pink-100 dark:hover:bg-pink-900/40 transition">
-        <div class="bg-white dark:bg-slate-800 p-2 rounded-xl shadow-sm"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" /></svg></div><span class="font-bold text-sm">Categories</span>
-      </a>
-      <a id="link-recurring" href="#" class="flex items-center gap-4 p-3 bg-orange-50 dark:bg-orange-900/20 border border-orange-100 dark:border-orange-800/50 rounded-2xl text-orange-600 dark:text-orange-300 hover:bg-orange-100 dark:hover:bg-orange-900/40 transition">
-        <div class="bg-white dark:bg-slate-800 p-2 rounded-xl shadow-sm"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg></div><span class="font-bold text-sm">Recurring Bills</span>
-      </a>
-      <a id="link-add-account" href="#" class="flex items-center gap-4 p-3 bg-teal-50 dark:bg-teal-900/20 border border-teal-100 dark:border-teal-800/50 rounded-2xl text-teal-600 dark:text-teal-300 hover:bg-teal-100 dark:hover:bg-teal-900/40 transition">
-        <div class="bg-white dark:bg-slate-800 p-2 rounded-xl shadow-sm"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 14v3m4-3v3m4-3v3M3 21h18M3 10h18M3 7l9-4 9 4M4 10h16v11H4V10z" /></svg></div><span class="font-bold text-sm">Add Account</span>
-      </a>
-      <a id="link-update-balance" href="#" class="flex items-center gap-4 p-3 bg-violet-50 dark:bg-violet-900/20 border border-violet-100 dark:border-violet-800/50 rounded-2xl text-violet-600 dark:text-violet-300 hover:bg-violet-100 dark:hover:bg-violet-900/40 transition">
-        <div class="bg-white dark:bg-slate-800 p-2 rounded-xl shadow-sm"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" /></svg></div><span class="font-bold text-sm">Update Balance</span>
-      </a>
-
-      <div class="flex items-center gap-4 my-1"><hr class="flex-grow border-t border-gray-200 dark:border-slate-800"><span class="text-[10px] uppercase font-bold text-gray-400 dark:text-slate-500 tracking-wider">Settings</span><hr class="flex-grow border-t border-gray-200 dark:border-slate-800"></div>
-
-      <a id="link-settings" href="#" class="flex items-center gap-4 p-3 bg-gray-100 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-2xl text-gray-700 dark:text-slate-300 hover:bg-gray-200 dark:hover:bg-slate-700 transition shadow-sm mb-2">
-        <div class="bg-white dark:bg-slate-900 p-2 rounded-xl shadow-sm border border-gray-200 dark:border-slate-800 text-slate-500">
-           <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
-        </div>
-        <span class="font-bold text-sm">Settings</span>
-      </a>
-
-    </div>
-    <div class="mt-auto text-center text-xs text-gray-400 dark:text-slate-500 py-4 border-t border-gray-100 dark:border-slate-800"><?= safeSettings.title ?> <?= appVersion ?></div>
-  </div>
-
-  <script>
-    function toggleMenu() { document.getElementById('mobile-menu').classList.toggle('open'); document.getElementById('menu-backdrop').classList.toggle('open'); }
-    function openDebtPage() { google.script.run.withSuccessHandler(function(url) { window.top.location.href = url + "?page=DebtDetails"; }).getAppUrl(); }
-    function openBudgetPage() { google.script.run.withSuccessHandler(function(url) { window.top.location.href = url + "?page=MonthlyBudget"; }).getAppUrl(); }
-    function openInsightsPage() { google.script.run.withSuccessHandler(function(url) { window.top.location.href = url + "?page=Insights"; }).getAppUrl(); }
-    function openSpendingTrendsPage() { google.script.run.withSuccessHandler(function(url) { window.top.location.href = url + "?page=SpendingTrends"; }).getAppUrl(); }
-    function openAccountsPage() { google.script.run.withSuccessHandler(function(url) { window.top.location.href = url + "?page=AccountDetails"; }).getAppUrl(); }
-    function openAccountModal() { google.script.run.withSuccessHandler(function(url) { window.top.location.href = url + "?page=Transaction History"; }).getAppUrl(); }
-    function openRecurringPage() { google.script.run.withSuccessHandler(function(url) { window.top.location.href = url + "?page=Recurring"; }).getAppUrl(); }
-    function openGoalsPage() { google.script.run.withSuccessHandler(function(url) { window.top.location.href = url + "?page=Goal"; }).getAppUrl(); }
-
-    document.addEventListener('DOMContentLoaded', function() {
-      if (window.serverChartData && window.serverChartData.length > 0) { try { renderChart(window.serverChartData); } catch (e) {} }
-      setTimeout(() => { document.querySelectorAll('.bar-fill').forEach(el => el.style.width = el.getAttribute('data-width')); document.querySelectorAll('.v-bar').forEach(el => el.style.height = el.getAttribute('data-height')); }, 100);
-      setupLinks();
-    });
-    
-    function setupLinks() { 
-      if (typeof google === "undefined" || typeof google.script === "undefined") return; 
-      google.script.run.withSuccessHandler(function(url) { 
-        document.getElementById('fab-add').href = url + '?page=Transaction Form'; 
-        document.getElementById('link-trends').href = url + '?page=WeeklyTrends'; 
-        document.getElementById('link-calendar').href = url + '?page=BudgetCalendar';
-        document.getElementById('link-scheduled-trans').href = url + '?page=ScheduledTransactions';
-        document.getElementById('link-autocat').href = url + '?page=autocat';
-        document.getElementById('link-cats').href = url + '?page=categories';
-        document.getElementById('link-recurring').href = url + '?page=Recurring'; 
-        document.getElementById('link-add-account').href = url + '?page=Add Account Form'; 
-        document.getElementById('link-update-balance').href = url + '?page=Update Balance Form'; 
-        document.getElementById('link-analysis').href = url + '?page=WeeklyAnalysis';
-        document.getElementById('link-settings').href = url + '?page=Settings';
-        document.getElementById('link-goals').href = url + '?page=Goal';
-      }).getAppUrl(); 
-    }
-    
-    // ... Chart Render Code (same as before) ...
-    function renderChart(data) {
-      // THEME-AWARE CHART
-      const isDark = (window.appTheme === 'dark');
-      const textColor = isDark ? '#ffffff' : '#1f2937'; // White vs Gray-800
-      Chart.defaults.color = isDark ? '#cbd5e1' : '#4b5563'; 
-      Chart.defaults.borderColor = isDark ? '#334155' : '#e5e7eb';
-
-      const ctx = document.getElementById('budgetPieChart').getContext('2d');
-      const labels = data.map(r => r.label);
-      const values = data.map(r => r.value);
-      const colors = ['#3b82f6', '#a855f7', '#10b981', '#f97316', '#ec4899', '#6366f1', '#eab308', '#ef4444', '#14b8a6', '#8b5cf6'];
-      const total = values.reduce((acc, val) => acc + val, 0);
-
-      new Chart(ctx, {
-        type: 'doughnut',
-        data: {
-          labels: labels,
-          datasets: [{
-            data: values,
-            backgroundColor: colors,
-            borderWidth: 0,
-            hoverOffset: 4
-          }]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          color: textColor, 
-          plugins: {
-            legend: {
-              position: 'bottom',
-              labels: {
-                color: textColor,
-                boxWidth: 10,
-                padding: 15,
-                font: { size: 11 },
-                generateLabels: function(chart) {
-                  const data = chart.data;
-                  if (data.labels.length && data.datasets.length) {
-                    return data.labels.map(function(label, i) {
-                      const meta = chart.getDatasetMeta(0);
-                      const style = meta.controller.getStyle(i);
-                      const value = data.datasets[0].data[i];
-                      const percentage = ((value / total) * 100).toFixed(0) + "%";
-                      return {
-                        text: `${label} (${percentage})`, 
-                        fillStyle: style.backgroundColor,
-                        strokeStyle: style.borderColor,
-                        lineWidth: style.borderWidth,
-                        hidden: isNaN(data.datasets[0].data[i]) || meta.data[i].hidden,
-                        index: i,
-                        fontColor: textColor 
-                      };
-                    });
-                  }
-                  return [];
-                }
-              }
-            },
-            tooltip: {
-              callbacks: {
-                label: function(context) {
-                  let label = context.label || '';
-                  if (label) label += ': ';
-                  if (context.parsed !== null) {
-                    label += new Intl.NumberFormat('en-US', { style: 'currency', currency: window.currencySettings.code }).format(context.parsed);
-                    const pct = ((context.parsed / total) * 100).toFixed(1) + "%";
-                    label += `  (${pct})`;
-                  }
-                  return label;
-                }
-              }
-            }
-          }
-        }
-      });
-    }
-
-    // --- MODAL LOGIC ---
-    function openAccountModal() {
-      document.getElementById('account-modal').classList.remove('hidden');
-      loadModalAccounts();
-    }
-
-    function closeAccountModal() {
-      document.getElementById('account-modal').classList.add('hidden');
-    }
-
-    function loadModalAccounts() {
-      google.script.run.withSuccessHandler(function(accounts) {
-        var container = document.getElementById('modal-account-list');
-        var html = '';
-        accounts.forEach(function(acc) {
-          var cleanName = acc.name.split(' - ')[0].trim();
-          html += `
-            <button onclick="goToTransactions('${acc.name}')" class="w-full text-left px-4 py-3 rounded-xl hover:bg-gray-100 dark:hover:bg-slate-700/50 hover:text-blue-500 dark:hover:text-blue-400 text-gray-700 dark:text-slate-300 font-medium text-sm transition flex justify-between items-center group">
-              <span>${cleanName}</span>
-              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" class="opacity-0 group-hover:opacity-100 text-blue-500 dark:text-blue-400"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
-            </button>
-          `;
-        });
-        container.innerHTML = html;
-      }).getFullAccountList();
-    }
-
-    function goToTransactions(accName) {
-      google.script.run.withSuccessHandler(function(url) {
-        window.top.location.href = url + "?page=Transactions&account=" + encodeURIComponent(accName);
-      }).getAppUrl();
-    }
-  </script>
-
-  <div id="account-modal" class="fixed inset-0 z-50 hidden">
-    <div class="absolute inset-0 bg-black/50 backdrop-blur-sm transition-opacity" onclick="closeAccountModal()"></div>
-    <div class="relative z-10 flex items-center justify-center h-full p-4">
-      <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden flex flex-col max-h-[95vh] border border-gray-200 dark:border-slate-700">
-        <div class="p-4 border-b border-gray-200 dark:border-slate-700 flex justify-between items-center bg-gray-50 dark:bg-slate-900">
-          <h3 class="font-bold text-gray-800 dark:text-slate-200">Select Account</h3>
-          <button onclick="closeAccountModal()" class="p-1 rounded-full hover:bg-gray-200 dark:hover:bg-slate-700 text-gray-500 dark:text-slate-400">
-            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-          </button>
-        </div>
-        <div id="modal-account-list" class="overflow-y-auto p-2 space-y-1 custom-scrollbar">
-            <p class="text-center text-sm text-gray-400 dark:text-slate-500 py-4">Loading accounts...</p>
-        </div>
-      </div>
-    </div>
-  </div>
-
-</body>
-</html>
+<body>
+<div class="app">
+<aside>
+ <div class="brand"><img src="/icon.png" alt=""><span>Moran Budget</span></div>
+ <nav class="nav" id="sideNav">
+  <button data-page="dashboard" class="active"><span class="ico">⌂</span>Overview</button>
+  <button data-page="transactions"><span class="ico">↕</span>Transactions</button>
+  <button data-page="budget"><span class="ico">▤</span>Monthly Budget</button>
+  <button data-page="accounts"><span class="ico">▣</span>Accounts</button>
+  <button data-page="bills"><span class="ico">▦</span>Bills & Payments</button>
+  <button data-page="debts"><span class="ico">↘</span>Debt Payoff</button>
+  <button data-page="goals"><span class="ico">◎</span>Savings Goals</button>
+  <button data-page="categories"><span class="ico">☷</span>Categories</button>
+  <button data-page="settings"><span class="ico">⚙</span>Settings & Import</button>
+ </nav>
+ <div class="side-note">Private budget workspace<br>Data stored in your Neon database</div>
+</aside>
+<div class="main">
+ <header class="topbar"><div><h1 id="pageTitle">Overview</h1><div class="sub" id="pageSub">Your money at a glance</div></div><div id="topActions"></div></header>
+ <main class="content" id="view"><div class="loading">Loading your budget…</div></main>
+</div>
+</div>
+<nav class="mobile-nav" id="mobileNav">
+ <button data-page="dashboard" class="active"><span>⌂</span>Home</button>
+ <button data-page="transactions"><span>↕</span>Activity</button>
+ <button data-page="budget"><span>▤</span>Budget</button>
+ <button data-page="accounts"><span>▣</span>Accounts</button>
+ <button data-page="settings"><span>⚙</span>More</button>
+</nav>
+<script>
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const titles={dashboard:["Overview","Your money at a glance"],transactions:["Transactions","Review and add activity"],budget:["Monthly Budget","Plan your income and spending"],accounts:["Accounts","Balances across your accounts"],bills:["Bills & Payments","Upcoming recurring payments"],debts:["Debt Payoff","Track balances and your payoff strategy"],goals:["Savings Goals","Track progress toward your goals"],categories:["Categories","Organize your budget"],settings:["Settings & Import","Preferences and workbook migration"]};
+let page="dashboard",settings={};
+const money=n=>new Intl.NumberFormat("en-US",{style:"currency",currency:settings.currency||"USD",maximumFractionDigits:settings.showCents===false?0:2}).format(Number(n)||0);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const dateText=s=>s?new Date(String(s).slice(0,10)+"T12:00:00").toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"}):"—";
+async function api(url,opts={}){const r=await fetch(url,{...opts,headers:{"Content-Type":"application/json",...(opts.headers||{})}});let d={};try{d=await r.json()}catch{}if(!r.ok)throw new Error(d.error||("Request failed ("+r.status+")"));return d}
+function setPage(p){page=p;$$("[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page===p));$("#pageTitle").textContent=titles[p][0];$("#pageSub").textContent=titles[p][1];$("#topActions").innerHTML=p==="transactions"?'<button class="btn primary" id="addTxnTop">＋ Add transaction</button>':"";renderPage()}
+$$("[data-page]").forEach(b=>b.addEventListener("click",()=>setPage(b.dataset.page)));
+document.addEventListener("click",e=>{if(e.target.id==="addTxnTop")$("#txnForm")?.scrollIntoView({behavior:"smooth",block:"start"});});
+function loading(){ $("#view").innerHTML='<div class="loading">Loading…</div>'}
+function errorView(e){$("#view").innerHTML='<div class="notice warning">'+esc(e.message)+'</div>'}
+async function renderPage(){loading();try{if(page==="dashboard")await dashboard();if(page==="transactions")await transactions();if(page==="budget")await budget();if(page==="accounts")await accounts();if(page==="bills")await bills();if(page==="debts")await debts();if(page==="goals")await goals();if(page==="categories")await categories();if(page==="settings")await settingsPage()}catch(e){errorView(e)}}
+function card(label,value,note="",cls=""){return '<div class="card"><div class="card-label">'+label+'</div><div class="card-value '+cls+'">'+value+'</div><div class="card-note">'+note+'</div></div>'}
+async function dashboard(){
+ const d=await api("/api/dashboard");
+ const nw=d.netWorth||{};
+ const budgetRows=(d.budgets||[]).filter(x=>x.budget>0||x.actual>0).slice(0,8);
+ $("#view").innerHTML='<div class="grid cards">'+card("Net Worth",money(nw.netWorth),"Assets "+money(nw.assets)+" · Liabilities "+money(nw.liabilities),nw.netWorth>=0?"positive":"negative")+card("Income This Month",money(d.month.income),"Month to date","positive")+card("Spending This Month",money(d.month.spending),"Month to date","")+card("Cash Flow",money(d.month.cashFlow),"Income less spending",d.month.cashFlow>=0?"positive":"negative")+'</div>'+
+ '<div class="grid section-grid"><section class="card"><div class="section-title"><h2>Monthly spending plan</h2><button class="btn" data-goto="budget">View budget</button></div>'+ (budgetRows.length?budgetRows.map(x=>'<div class="budget-row"><div class="budget-head"><strong>'+esc(x.name)+'</strong><small>'+money(x.actual)+' / '+money(x.budget)+'</small></div><div class="bar"><span style="width:'+Math.min(100,x.budget?x.actual/x.budget*100:0)+'%;background:'+(x.actual>x.budget?"var(--red)":"var(--green)")+'"></span></div></div>').join(""):'<div class="empty">Import your workbook to see category budgets and spending.</div>')+'</section>'+
+ '<section class="card"><div class="section-title"><h2>Upcoming bills</h2><button class="btn" data-goto="bills">View all</button></div>'+((d.bills||[]).length?d.bills.map(b=>'<div class="budget-row"><div class="budget-head"><strong>'+esc(b.description)+'</strong><span>'+money(b.amount)+'</span></div><small class="muted">'+esc(b.frequency)+' · due '+dateText(b.first_due_date)+'</small></div>').join(""):'<div class="empty">No recurring bills imported yet.</div>')+'</section></div>'+
+ '<section class="card" style="margin-top:16px"><div class="section-title"><h2>Recent transactions</h2><button class="btn" data-goto="transactions">All transactions</button></div>'+table((d.recent||[]).map(t=>[dateText(t.transaction_date),esc(t.description),esc(t.category_name||"Uncategorized"),esc(t.account_name||"—"),'<span class="'+(t.amount<0?"negative":"positive")+'">'+money(t.amount)+'</span>']),["Date","Description","Category","Account","Amount"],true)+'</section>';
+ $$("[data-goto]").forEach(b=>b.addEventListener("click",()=>setPage(b.dataset.goto)));
+}
+function table(rows,heads,right=false){if(!rows.length)return '<div class="empty">No records to show.</div>';return '<div class="table-wrap"><table><thead><tr>'+heads.map((h,i)=>'<th class="'+(i===heads.length-1?"num":"")+'">'+h+'</th>').join("")+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map((v,i)=>'<td class="'+(i===r.length-1?"num":"")+'">'+v+'</td>').join("")+'</tr>').join("")+'</tbody></table></div>'}
+async function transactions(){
+ const d=await api("/api/transactions?limit=250");const a=await api("/api/accounts");const c=await api("/api/categories");
+ $("#view").innerHTML='<div class="card form-card" id="txnForm"><div class="section-title"><h2>Add transaction</h2><span class="muted">Positive = income · negative = expense</span></div><form id="newTxn" class="form-grid"><div class="field"><label>Date</label><input name="date" type="date" required value="'+new Date().toISOString().slice(0,10)+'"></div><div class="field"><label>Description</label><input name="description" required placeholder="Merchant or details"></div><div class="field"><label>Amount</label><input name="amount" type="number" step=".01" required placeholder="-45.00"></div><div class="field"><label>Category</label><select name="category"><option value="">Uncategorized</option>'+c.categories.map(x=>'<option>'+esc(x.name)+'</option>').join("")+'</select></div><div class="field"><label>Account</label><select name="account"><option value="">No account</option>'+a.accounts.map(x=>'<option>'+esc(x.name)+'</option>').join("")+'</select></div><div class="form-actions"><button class="btn primary">Save transaction</button></div></form><div class="status" id="txnStatus"></div></div><div class="toolbar"><input id="txnSearch" placeholder="Search description or category…" style="max-width:340px"><button class="btn" id="txnSearchBtn">Search</button></div><section class="card"><div class="section-title"><h2>Transaction history</h2><span class="muted">'+d.transactions.length+' loaded</span></div><div id="txnTable">'+txnTable(d.transactions)+'</div></section>';
+ $("#newTxn").onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);try{await api("/api/transactions",{method:"POST",body:JSON.stringify({date:f.get("date"),description:f.get("description"),amount:f.get("amount"),category:f.get("category"),account:f.get("account")})});$("#txnStatus").textContent="Transaction saved.";e.target.reset();await transactions()}catch(err){$("#txnStatus").textContent=err.message}};
+ $("#txnSearchBtn").onclick=async()=>{const q=encodeURIComponent($("#txnSearch").value);const x=await api("/api/transactions?limit=250&q="+q);$("#txnTable").innerHTML=txnTable(x.transactions)};
+}
+function txnTable(rows){return table(rows.map(t=>[dateText(t.transaction_date),esc(t.description),esc(t.category_name||"Uncategorized"),esc(t.account_name||"—"),'<span class="'+(t.amount<0?"negative":"positive")+'">'+money(t.amount)+'</span>']),["Date","Description","Category","Account","Amount"])}
+async function budget(){
+ const month=new Date().toISOString().slice(0,7)+"-01";const d=await api("/api/budget?month="+month);
+ $("#view").innerHTML='<div class="page-head"><div><h2>Monthly plan</h2><p>Set category targets and compare them with actual activity.</p></div><div class="field"><label>Budget month</label><input id="budgetMonth" type="month" value="'+month.slice(0,7)+'"></div></div><div class="card"><div class="section-title"><h2>Category budgets</h2><span class="muted">Select a category to update its budget</span></div>'+table(d.categories.map(x=>[esc(x.group_name||"—"),esc(x.name),esc(x.category_type),money(x.budget),money(x.actual),'<button class="btn editBudget" data-id="'+x.id+'" data-name="'+esc(x.name)+'" data-amount="'+x.budget+'">Edit</button>']),["Group","Category","Type","Budget","Actual",""])+'</div>';
+ $("#budgetMonth").onchange=()=>{const m=$("#budgetMonth").value;api("/api/budget?month="+m+"-01").then(x=>{page="budget";$("#view").innerHTML='<div class="page-head"><div><h2>Monthly plan</h2><p>Set category targets and compare them with actual activity.</p></div><div class="field"><label>Budget month</label><input id="budgetMonth" type="month" value="'+m+'"></div></div><div class="card">'+table(x.categories.map(z=>[esc(z.group_name||"—"),esc(z.name),esc(z.category_type),money(z.budget),money(z.actual),'<button class="btn editBudget" data-id="'+z.id+'" data-name="'+esc(z.name)+'" data-amount="'+z.budget+'">Edit</button>']),["Group","Category","Type","Budget","Actual",""])+'</div>';bindBudgetEdits(m)})};
+ bindBudgetEdits(month.slice(0,7));
+}
+function bindBudgetEdits(month){$$(".editBudget").forEach(b=>b.onclick=async()=>{const amount=prompt("Monthly budget for "+b.dataset.name,b.dataset.amount);if(amount===null)return;try{await api("/api/budget",{method:"PUT",body:JSON.stringify({category_id:b.dataset.id,month_start:month+"-01",amount:Number(amount)})});await budget()}catch(e){alert(e.message)}})}
+async function accounts(){const d=await api("/api/accounts");const a=d.accounts;const assets=a.filter(x=>x.account_class==="Asset"&&!x.hidden).reduce((s,x)=>s+Number(x.current_balance),0);const liab=a.filter(x=>x.account_class==="Liability"&&!x.hidden).reduce((s,x)=>s+Number(x.current_balance),0);
+ $("#view").innerHTML='<div class="grid cards">'+card("Total Assets",money(assets),"Visible asset accounts","positive")+card("Total Liabilities",money(liab),"Visible liability accounts","negative")+card("Net Worth",money(assets-liab),"Assets less liabilities",assets-liab>=0?"positive":"negative")+card("Accounts",a.length,"Including hidden accounts")+'</div><section class="card"><div class="section-title"><h2>All accounts</h2></div>'+table(a.map(x=>[esc(x.name),esc(x.institution||"—"),esc(x.account_type||"—"),esc(x.account_class||"—"),'<span class="'+(x.current_balance<0?"negative":"")+'">'+money(x.current_balance)+'</span>',x.hidden?"Hidden":"Visible"]),["Account","Institution","Type","Class","Balance","Status"])+'</section>'}
+async function bills(){const d=await api("/api/bills");$("#view").innerHTML='<section class="card"><div class="section-title"><h2>Recurring bill setup</h2><span class="muted">'+d.bills.length+' active bills</span></div>'+table(d.bills.map(x=>[esc(x.description),esc(x.frequency),dateText(x.next_due),money(x.amount),esc(x.account_name||"—")]),["Bill","Frequency","Next Due","Estimate","Account"])+'</section>'}
+async function debts(){const d=await api("/api/debts");const s=d.settings||{};const total=d.debts.filter(x=>x.enabled).reduce((n,x)=>n+Number(x.current_balance),0);
+ $("#view").innerHTML='<div class="grid cards">'+card("Debt Balance",money(total),"Enabled payoff accounts","negative")+card("Monthly Payoff Goal",money(s.monthly_payoff_goal),"Your target payment")+card("Active Debts",d.debts.filter(x=>x.enabled).length,"Included in strategy")+card("Payoff Strategy",esc(s.strategy),"Snowball, Avalanche or Ranked")+'</div><div class="card form-card"><div class="section-title"><h2>Payoff settings</h2></div><form id="debtSettings" class="form-grid"><div class="field"><label>Strategy</label><select name="strategy">'+["Snowball","Avalanche","Ranked"].map(x=>'<option '+(s.strategy===x?"selected":"")+'>'+x+'</option>').join("")+'</select></div><div class="field"><label>Monthly payoff goal</label><input name="goal" type="number" step=".01" value="'+Number(s.monthly_payoff_goal||0)+'"></div><div class="form-actions"><button class="btn primary">Save settings</button></div></form></div><section class="card"><div class="section-title"><h2>Debt accounts</h2></div>'+table(d.debts.map(x=>[esc(x.account_name),((Number(x.interest_rate)||0)*100).toFixed(2)+"%",money(x.minimum_payment),money(x.current_balance),x.enabled?"Included":"Excluded",x.priority_rank||"—"]),["Account","APR","Minimum","Balance","Status","Rank"])+'</section>';
+ $("#debtSettings").onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);await api("/api/debts",{method:"PUT",body:JSON.stringify({strategy:f.get("strategy"),monthly_payoff_goal:f.get("goal")})});await debts()};
+}
+async function goals(){const d=await api("/api/goals");$("#view").innerHTML='<div class="card form-card"><div class="section-title"><h2>Create a savings goal</h2></div><form id="goalForm" class="form-grid"><div class="field"><label>Goal name</label><input name="name" required></div><div class="field"><label>Target amount</label><input name="target" type="number" step=".01" required></div><div class="field"><label>Current saved</label><input name="saved" type="number" step=".01" value="0"></div><div class="form-actions"><button class="btn primary">Add goal</button></div></form></div><div class="grid cards">'+d.goals.map(g=>'<div class="card"><div class="card-label">'+esc(g.name)+'</div><div class="card-value">'+money(g.current_saved)+'</div><div class="card-note">of '+money(g.target_amount)+'</div><div class="bar"><span style="width:'+Math.min(100,g.target_amount?g.current_saved/g.target_amount*100:0)+'%"></span></div></div>').join("")+'</div>';
+ $("#goalForm").onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);await api("/api/goals",{method:"POST",body:JSON.stringify({name:f.get("name"),target_amount:f.get("target"),current_saved:f.get("saved")})});await goals()};
+}
+async function categories(){const d=await api("/api/categories");$("#view").innerHTML='<div class="card form-card"><div class="section-title"><h2>Add category</h2></div><form id="catForm" class="form-grid"><div class="field"><label>Name</label><input name="name" required></div><div class="field"><label>Group</label><input name="group_name"></div><div class="field"><label>Type</label><select name="category_type"><option>Expense</option><option>Income</option><option>Transfer</option></select></div><div class="form-actions"><button class="btn primary">Add category</button></div></form></div><section class="card"><div class="section-title"><h2>Categories</h2><span class="muted">'+d.categories.length+' total</span></div>'+table(d.categories.map(x=>[esc(x.name),esc(x.group_name||"—"),esc(x.category_type),x.hide_from_reports?"Hidden":"Shown"]),["Category","Group","Type","Reports"])+'</section>';
+ $("#catForm").onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);await api("/api/categories",{method:"POST",body:JSON.stringify({name:f.get("name"),group_name:f.get("group_name"),category_type:f.get("category_type")})});await categories()};
+}
+async function settingsPage(){const d=await api("/api/settings");settings=d.settings||{};$("#view").innerHTML='<div class="grid settings-grid"><section class="card"><div class="section-title"><h2>Preferences</h2></div><form id="settingsForm"><div class="field"><label>App title</label><input name="title" value="'+esc(settings.title||"Moran Budget")+'"></div><div class="field" style="margin-top:12px"><label>Currency</label><select name="currency">'+["USD","CAD","EUR","GBP","AUD"].map(x=>'<option '+((settings.currency||"USD")===x?"selected":"")+'>'+x+'</option>').join("")+'</select></div><div class="setting"><span>Show cents</span><input type="checkbox" name="showCents" '+(settings.showCents===false?"":"checked")+'></div><div class="setting"><span>Budget rollover</span><input type="checkbox" name="rollover" '+(settings.rollover?"checked":"")+'></div><div class="setting"><span>Privacy blur</span><input type="checkbox" name="privacyMode" '+(settings.privacyMode?"checked":"")+'></div><button class="btn primary" style="margin-top:14px">Save preferences</button><div class="status" id="settingsStatus"></div></form></section><section class="card"><div class="section-title"><h2>Import your workbook</h2></div><div class="notice">Your workbook is processed in your browser and sent to your private Neon database in small batches. The file is not added to GitHub.</div><div class="file-drop"><p><strong>Select Moran Budget.xlsx</strong></p><input id="workbookFile" type="file" accept=".xlsx,.xls"></div><button class="btn primary" id="startImport" style="margin-top:12px" disabled>Import workbook</button><div class="status" id="importStatus">Choose the workbook to begin.</div></section></div><section class="card" style="margin-top:16px"><div class="section-title"><h2>Database connection</h2><button class="btn" id="checkDb">Test connection</button></div><div class="status" id="dbStatus">The app uses your Neon PostgreSQL database through private server-side API routes.</div></section>';
+ $("#settingsForm").onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);settings={...settings,title:f.get("title"),currency:f.get("currency"),showCents:f.has("showCents"),rollover:f.has("rollover"),privacyMode:f.has("privacyMode")};await api("/api/settings",{method:"PUT",body:JSON.stringify({settings})});$("#settingsStatus").textContent="Preferences saved.";};
+ $("#checkDb").onclick=async()=>{try{const h=await api("/api/health");$("#dbStatus").textContent="Connected to "+h.database+" · "+new Date(h.checkedAt).toLocaleString()}catch(e){$("#dbStatus").textContent=e.message}};
+ $("#workbookFile").onchange=()=>{$("#startImport").disabled=!$("#workbookFile").files.length};
+ $("#startImport").onclick=importWorkbook;
+}
+function excelDate(v){if(!v)return null;if(v instanceof Date)return v.toISOString().slice(0,10);if(typeof v==="number"){const p=XLSX.SSF.parse_date_code(v);if(!p)return null;return [p.y,String(p.m).padStart(2,"0"),String(p.d).padStart(2,"0")].join("-")}const d=new Date(v);return isNaN(d)?null:d.toISOString().slice(0,10)}
+function num(v){const n=Number(v);return Number.isFinite(n)?n:0}
+function truth(v){return v===true||String(v).toLowerCase()==="true"||v===1}
+function rowsOf(wb,name){const s=wb.Sheets[name];return s?XLSX.utils.sheet_to_json(s,{header:1,raw:true,defval:null}):[]}
+async function sendRows(type,rows,filename){for(let i=0;i<rows.length;i+=100){await api("/api/import-batch",{method:"POST",body:JSON.stringify({type,rows:rows.slice(i,i+100),filename})});$("#importStatus").textContent="Importing "+type.replaceAll("_"," ")+"… "+Math.min(i+100,rows.length)+" / "+rows.length}}
+async function importWorkbook(){
+ const file=$("#workbookFile").files[0];if(!file)return;$("#startImport").disabled=true;$("#importStatus").textContent="Reading workbook…";
+ try{
+  const wb=XLSX.read(await file.arrayBuffer(),{type:"array",cellDates:true});
+  const ar=rowsOf(wb,"Accounts"),cr=rowsOf(wb,"Categories"),tr=rowsOf(wb,"Transactions"),rr=rowsOf(wb,"AutoCat"),br=rowsOf(wb,"Bill Payment Tracker"),dr=rowsOf(wb,"Debt Payoff Planner"),gr=rowsOf(wb,"Savings Goals"),bh=rowsOf(wb,"Balance History"),nh=rowsOf(wb,"Net Worth History"),sr=rowsOf(wb,"Scheduled"),go=rowsOf(wb,"Goals");
+  const accounts=ar.slice(1).filter(r=>r[0]).map((r,i)=>({source_id:r[7]||r[6]||null,name:String(r[0]),class_override:r[1]||null,current_balance:num(r[2]),hidden:truth(r[3])||truth(r[17]),show_on_dashboard:truth(r[4]),alert_status:r[5]||null,last_updated:excelDate(r[8]),last_balance:r[9]==null?null:num(r[9]),account_number:r[11]||null,institution:r[12]||null,account_type:r[13]||null,account_class:r[15]||r[14]||r[1]||null}));
+  const monthHeaders=(cr[0]||[]).slice(4,16);
+  const categories=cr.slice(1).filter(r=>r[0]).map(r=>({name:String(r[0]),group_name:r[1]||null,category_type:r[2]||"Expense",hide_from_reports:truth(r[3]),budgets:monthHeaders.map((m,i)=>({month_start:excelDate(m),amount:num(r[4+i])})).filter(x=>x.month_start)}));
+  const transactions=tr.slice(1).map((r,i)=>({source_id:r[10]?String(r[10]):"workbook-row-"+(i+2),transaction_date:excelDate(r[1]),description:String(r[2]||""),category_name:r[3]||null,amount:num(r[4]),account_name:r[5]||null,account_number:r[6]||null,institution:r[7]||null,transaction_id:r[10]||null,account_source_id:r[11]||null,full_description:r[13]||null,date_added:r[14]?new Date(r[14]).toISOString():null,category_hint:r[15]||null,categorized_by:r[16]||null,categorized_at:r[17]?new Date(r[17]).toISOString():null,source:r[18]||null,import_tag:r[19]||null})).filter(r=>r.transaction_date&&r.description);
+  const autoRules=rr.slice(1).filter(r=>r[0]||r[1]).map(r=>({category_name:String(r[0]||"Uncategorized"),description_contains:r[1]||null,account_contains:r[2]||null,institution_contains:r[3]||null,amount_min:r[4]==null?null:num(r[4]),amount_max:r[5]==null?null:num(r[5])}));
+  const billRules=br.slice(23).filter(r=>r[2]).map((r,i)=>({first_due_date:excelDate(r[0]),frequency:r[1]||"Monthly",description:String(r[2]),estimated_amount:num(r[3]),sort_order:i}));
+  const debtSettings=[{strategy:dr[3]?.[3]||"Ranked",monthly_payoff_goal:num(dr[4]?.[3])}];
+  const debtItems=dr.slice(15).filter(r=>r[1]&&String(r[1]).trim()).map(r=>({account_name:String(r[1]),interest_rate:num(r[3]),minimum_payment:r[4]==null?null:num(r[4]),priority_rank:r[5]==null?null:num(r[5]),starting_balance:num(r[6]),current_balance:num(r[7]),enabled:truth(r[0]),source_account_id:null}));
+  const goalsA=go.slice(1).filter(r=>r[1]).map((r,i)=>({name:String(r[1]),target_amount:num(r[2]),current_saved:num(r[3]),icon:r[4]||null,active:true,sort_order:i}));
+  const savings=gr.slice(3).filter(r=>r[10]&&r[12]!=null).map((r,i)=>({name:String(r[10]),funding_account:r[11]||null,target_amount:num(r[12]),current_saved:0,is_primary:i===0,active:truth(r[8]),sort_order:num(r[9])||i}));
+  const goals=[...goalsA,...savings];
+  const balances=bh.slice(1).filter(r=>r[1]&&r[3]).map(r=>({recorded_at:new Date(r[1]).toISOString(),account_name:String(r[3]),account_number:r[4]||null,account_source_id:r[5]||null,institution:r[7]||null,balance:num(r[8]),account_type:r[11]||null,account_class:r[12]||null,source:r[15]||null}));
+  const networth=nh.slice(1).filter(r=>r[0] instanceof Date||typeof r[0]==="number").map(r=>({recorded_at:excelDate(r[0]),total_assets:num(r[1]),total_liabilities:num(r[2]),net_worth:num(r[3])})).filter(r=>r.recorded_at);
+  const scheduled=sr.slice(1).filter(r=>r[0]&&r[1]).map(r=>({scheduled_date:excelDate(r[0]),description:String(r[1]),category_name:r[2]||null,amount:num(r[3]),account_name:r[4]||null,destination_account:r[5]||null})).filter(r=>r.scheduled_date);
+  const all=[["accounts",accounts],["categories",categories],["transactions",transactions],["auto_cat_rules",autoRules],["bill_rules",billRules],["debt_settings",debtSettings],["debt_items",debtItems],["goals",goals],["balance_history",balances],["net_worth_history",networth],["scheduled",scheduled]];
+  for(const [type,rows] of all){if(rows.length)await sendRows(type,rows,file.name)}
+  const summary={accounts:accounts.length,categories:categories.length,transactions:transactions.length,autoRules:autoRules.length,bills:billRules.length,debts:debtItems.length,goals:goals.length,balanceHistory:balances.length,netWorthHistory:networth.length,scheduled:scheduled.length};
+  await api("/api/import-batch",{method:"POST",body:JSON.stringify({type:"complete",rows:summary,filename:file.name})});
+  $("#importStatus").textContent="Import complete. "+transactions.length+" transactions, "+accounts.length+" accounts, "+categories.length+" categories and related planning data imported.";
+  setPage("dashboard");
+ }catch(e){$("#importStatus").textContent="Import stopped: "+e.message;$("#startImport").disabled=false}
+}
+async function init(){try{const s=await api("/api/settings");settings=s.settings||{};if(settings.theme==="light"){document.documentElement.style.colorScheme="light"}await renderPage()}catch(e){errorView(e)}}
+init();
+</script>
+</body></html>
