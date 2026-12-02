@@ -1,0 +1,1607 @@
+// // -----------------------------------------------------------------------------
+// // 1. WEB APP ENTRY POINT
+// // -----------------------------------------------------------------------------
+// const APP_VERSION = "v5.30"
+
+// function doGet(e) {
+//   if (!e || !e.parameter) { e = { parameter: { page: 'Web Entry Form' } }; }
+//   try { SpreadsheetApp.getActiveSpreadsheet(); } catch (err) { console.warn(err); }
+
+//   const page = e.parameter.page || 'Web Entry Form';
+  
+//   // 1. FETCH GLOBAL SETTINGS
+//   const appSettings = getSettingsData();
+//   const currencySettings = getCurrencySettings(); 
+
+//   // --- RENDER HELPER ---
+//   function render(filename, title) {
+//     const template = HtmlService.createTemplateFromFile(filename);
+    
+//     template.settings = appSettings;         
+//     template.currencySettings = currencySettings; 
+//     template.appVersion = APP_VERSION;
+
+//     // Inject Page-Specific Data
+//     if (filename === 'DebtDetails') template.debtData = getFullDebtDetails();
+//     if (filename === 'WeeklyAnalysis') template.data = getWeeklyAnalysisData();
+//     if (filename === 'MonthlyBudget') template.budgetData = getMonthlyBudgetData();
+//     if (filename === 'Insights') template.insightData = getInsightsData();
+//     if (filename === 'AutoCat') { template.rules = getAutoCatRules(); template.categories = getCategoryList(); }
+//     if (filename === 'Categories') template.data = getCategoriesData();
+//     if (filename === 'SpendingTrends') template.trendData = getSpendingTrendsData();
+//     if (filename === 'NetWorth') template.nwData = getNetWorthData();
+//     if (filename === 'BudgetCalendar') template.calData = getCalendarData();
+//     if (filename === 'Transactions') {
+//       template.accountName = e.parameter.account || 'All';
+//       const ss = SpreadsheetApp.getActiveSpreadsheet();
+//       const accSheet = ss.getSheetByName("Accounts");
+//       template.accounts = accSheet ? accSheet.getRange(2, 1, Math.max(1, accSheet.getLastRow()-1), 1).getValues().flat().filter(String) : [];
+//       // Fetch balances for the dropdown display
+//       var balanceMap = {};
+//       if (accSheet) {
+//         var accData = accSheet.getRange(2, 1, accSheet.getLastRow()-1, 3).getValues();
+//         accData.forEach(r => {
+//           if(r[0]) {
+//             var bal = parseFloat(r[2]) || 0;
+//             balanceMap[r[0]] = "$" + bal.toFixed(2).replace(/\d(?=(\d{3})+\.)/g, '$&,');
+//           }
+//         });
+//       }
+//       template.accountBalances = balanceMap;
+//       var props = PropertiesService.getUserProperties();
+//       template.lowBalanceLimit = parseFloat(props.getProperty("APP_LOW_BAL")) || 0;
+//     }
+    
+//     // Pass Account List to Settings Page
+//     if (filename === 'Settings') {
+//        const ss = SpreadsheetApp.getActiveSpreadsheet();
+//        const accSheet = ss.getSheetByName("Accounts");
+//        template.accounts = accSheet ? accSheet.getRange(2, 1, Math.max(1, accSheet.getLastRow()-1), 1).getValues().flat().filter(String) : [];
+//     }
+
+//     if (filename === 'Transaction Form') {
+//        const ss = SpreadsheetApp.getActiveSpreadsheet();
+//        var catSheet = ss.getSheetByName('Categories');
+//        template.categories = catSheet ? catSheet.getRange("A2:A").getValues().flat().filter(String) : [];
+       
+//        var transSheet = ss.getSheetByName('Transactions');
+//        var descriptions = [];
+//        var history = {};
+//        if (transSheet && transSheet.getLastRow() > 1) {
+//          var data = transSheet.getRange(2, 3, transSheet.getLastRow()-1, 2).getValues();
+//          var uniqueDesc = new Set();
+//          data.forEach(r => {
+//            if (String(r[0]).trim() !== "") {
+//              uniqueDesc.add(String(r[0]).trim());
+//              if (String(r[1]).trim() !== "") history[String(r[0]).trim().toLowerCase()] = String(r[1]).trim();
+//            }
+//          });
+//          descriptions = [...uniqueDesc];
+//        }
+//        template.descriptions = descriptions;
+//        template.categoryHistory = history;
+
+//        var rulesSheet = ss.getSheetByName('Rules') || ss.getSheetByName('AutoCat');
+//        var rules = [];
+//        if (rulesSheet) {
+//          var rData = rulesSheet.getRange(2, 1, rulesSheet.getLastRow()-1, 2).getValues();
+//          rules = rData.map(r => ({ keyword: r[0], category: r[1] }));
+//        }
+//        template.rules = rules;
+
+//        var accSheet = ss.getSheetByName("Accounts");
+//        var accountBalances = {};
+//        var accountsList = [];
+//        if (accSheet) {
+//           var accData = accSheet.getRange(2, 1, accSheet.getLastRow()-1, 3).getValues();
+//           accData.forEach(r => {
+//             if(r[0]) {
+//                accountsList.push(r[0]);
+//                var bal = parseFloat(r[2]) || 0;
+//                accountBalances[r[0]] = "$" + bal.toFixed(2).replace(/\d(?=(\d{3})+\.)/g, '$&,');
+//             }
+//           });
+//        }
+//        template.accountBalances = accountBalances;
+//        template.accounts = accountsList;
+//     }
+
+//     const pageTitle = (filename === 'Web Entry Form' || filename === 'Dashboard') ? appSettings.title : title;
+
+//     return template.evaluate()
+//       .setTitle(pageTitle)
+//       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
+//       .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+//   }
+
+//   // --- ROUTING ---
+//   if (page === 'DebtDetails') return render('DebtDetails', 'Debt Strategy');
+//   if (page === 'WeeklyAnalysis') return render('WeeklyAnalysis', 'Weekly Analysis');
+//   if (page === 'MonthlyBudget') return render('MonthlyBudget', 'Monthly Budget');
+//   if (page === 'Insights') return render('Insights', 'Insights');
+//   if (page === 'autocat') return render('AutoCat', 'AutoCat Manager');
+//   if (page === 'categories') return render('Categories', 'Category Manager');
+//   if (page === 'SpendingTrends') return render('SpendingTrends', 'Spending Trends');
+//   if (page === 'NetWorth') return render('NetWorth', 'Net Worth');
+//   if (page === 'AccountDetails') return render('AccountDetails', 'All Account Balances');
+//   if (page === 'Transactions') return render('Transactions', 'Transaction History');
+//   if (page === 'WeeklyTrends') return render('WeeklyTrends', 'Weekly Trends');
+//   if (page === 'BudgetCalendar') return render('BudgetCalendar', 'Budget Calendar');
+//   if (page === 'Add Account Form') return render('Add Account Form', 'Add Account');
+//   if (page === 'Update Balance Form') return render('Update Balance Form', 'Update Balance');
+//   if (page === 'Recurring') return render('Recurring', 'Recurring Transactions');
+//   if (page === 'ScheduledTransactions') return render('ScheduledTransactions', 'Scheduled Transactions');
+//   if (page === 'Settings') return render('Settings', 'Settings');
+//   if (page === 'Goals') return render('Goal', 'Savings Goals');
+//   if (page === 'Transaction Form') return render('Transaction Form', 'New Transaction');
+
+//   // --- DASHBOARD (Default) ---
+//   if (page === 'Web Entry Form' || page === 'Dashboard') {
+//     const dashboardFile = 'Web Entry Form'; 
+//     const template = HtmlService.createTemplateFromFile(dashboardFile);
+//     template.settings = appSettings;
+//     template.currencySettings = currencySettings;
+//     template.appVersion = APP_VERSION;
+
+//     const ss = SpreadsheetApp.getActiveSpreadsheet();
+//     const accSheet = ss.getSheetByName("Accounts");
+//     const safeBalances = {};
+//     let safeAccounts = [];
+//     let totalAssets = 0; let totalLiabilities = 0;
+    
+//     if (accSheet && accSheet.getLastRow() > 1) {
+//        const values = accSheet.getRange(2, 1, accSheet.getLastRow() - 1, 5).getValues();
+//        let spendingAcct = null; let billsAcct = null;
+//        values.forEach(row => {
+//           const rawName = String(row[0]).replace(/\u00A0/g, " ").trim();
+//           const cleanName = rawName.split(" - ")[0].trim();
+//           const type = String(row[1]).trim().toLowerCase(); 
+//           const rawBal = parseFloat(String(row[2]).replace(/[^0-9.-]+/g,"")) || 0;
+//           if (rawName) {
+//               safeBalances[cleanName] = "$" + rawBal.toFixed(2).replace(/\d(?=(\d{3})+\.)/g, '$&,');
+//               if (type === 'asset') totalAssets += rawBal;
+//               else if (type === 'liability') totalLiabilities += rawBal;
+//               const nLow = rawName.toLowerCase();
+//               if (nLow.includes("spending checking")) spendingAcct = cleanName;
+//               if (nLow.includes("bills checking")) billsAcct = cleanName;
+//           }
+//        });
+//        if (spendingAcct) safeAccounts.push(spendingAcct);
+//        if (billsAcct) safeAccounts.push(billsAcct);
+//     }
+
+//     const tSheet = ss.getSheetByName("Transactions");
+//     let recentTransactions = [];
+//     if (tSheet && tSheet.getLastRow() > 1) {
+//       const lastRow = tSheet.getLastRow();
+//       const startRow = Math.max(2, lastRow - 300); 
+//       const data = tSheet.getRange(startRow, 1, lastRow - startRow + 1, 6).getValues();
+//       let count = 0;
+//       for (let i = data.length - 1; i >= 0; i--) {
+//         const row = data[i];
+//         const date = new Date(row[1]);
+//         const amt = parseFloat(String(row[4]).replace(/[^0-9.-]+/g,"")) || 0;
+//         if (count < 5) {
+//            recentTransactions.push({
+//              date: (date instanceof Date && !isNaN(date)) ? `${date.getMonth()+1}/${date.getDate()}` : "",
+//              desc: row[2],
+//              category: row[3],
+//              account: String(row[5]).split(" - ")[0],
+//              amount: "$" + Math.abs(amt).toFixed(2),
+//              isExpense: amt < 0
+//            });
+//            count++;
+//         }
+//       }
+//     }
+
+//     let chartData = [];
+//     try {
+//        const cSheet = ss.getSheetByName("Category Tracker");
+//        if (cSheet) {
+//          const range = cSheet.getRange("E12:F36").getValues();
+//          range.forEach(r => {
+//            const label = String(r[0]).trim();
+//            const value = parseFloat(String(r[1]).replace(/[^0-9.-]+/g,"")) || 0;
+//            if (label && value > 0) chartData.push({ label: label, value: value });
+//          });
+//        }
+//     } catch(e) {}
+
+//     template.accounts = safeAccounts;
+//     template.accountBalances = safeBalances;
+//     template.recentTransactions = recentTransactions;
+//     template.chartData = chartData; 
+//     template.netWorthData = { assets: totalAssets, liabilities: totalLiabilities, netWorth: totalAssets - totalLiabilities };
+//     template.breakdownData = getDashboardBreakdown(); 
+//     template.bills = getUpcomingBills();
+
+//     return template.evaluate()
+//       .setTitle(appSettings.title)
+//       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
+//       .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+//   }
+
+//   const t = HtmlService.createTemplateFromFile(page);
+//   t.currencySettings = getCurrencySettings();
+//   t.settings = getSettingsData();
+//   return t.evaluate().setTitle('Moran Budget').setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL).addMetaTag('viewport', 'width=device-width, initial-scale=1');
+// }
+
+// function getAppUrl() { return ScriptApp.getService().getUrl(); }
+
+// // -----------------------------------------------------------------------------
+// // SETTINGS FUNCTIONS (UPDATED)
+// // -----------------------------------------------------------------------------
+
+// function getSettingsData() {
+//   var props = PropertiesService.getUserProperties();
+//   var showCents = (props.getProperty("APP_SHOW_CENTS") === 'true');
+//   var rollover = (props.getProperty("APP_ROLLOVER") === 'true');
+//   return {
+//     title: props.getProperty("APP_TITLE") || "Moran Budget Dashboard",
+//     currency: props.getProperty("APP_CURRENCY") || "USD",
+//     theme: props.getProperty("APP_THEME") || "dark",
+//     dateFormat: props.getProperty("APP_DATE_FMT") || "MM/DD",
+//     startWeek: props.getProperty("APP_START_WEEK") || "Sunday",
+//     defaultPage: props.getProperty("APP_DEFAULT_PAGE") || "Dashboard",
+//     // NEW: Retrieve Default Account
+//     defaultAccount: props.getProperty("APP_DEFAULT_ACCT") || "",
+//     showCents: showCents,
+//     rollover: rollover
+//   };
+// }
+
+// function saveAppSettings(settings) {
+//   var props = PropertiesService.getUserProperties();
+//   if (settings.title) props.setProperty("APP_TITLE", String(settings.title));
+//   if (settings.currency) props.setProperty("APP_CURRENCY", String(settings.currency));
+//   if (settings.theme) props.setProperty("APP_THEME", String(settings.theme));
+//   if (settings.dateFormat) props.setProperty("APP_DATE_FMT", String(settings.dateFormat));
+//   if (settings.startWeek) props.setProperty("APP_START_WEEK", String(settings.startWeek));
+//   if (settings.defaultPage) props.setProperty("APP_DEFAULT_PAGE", String(settings.defaultPage));
+//   // NEW: Save Default Account
+//   if (settings.defaultAccount !== undefined) props.setProperty("APP_DEFAULT_ACCT", String(settings.defaultAccount));
+  
+//   props.setProperty("APP_SHOW_CENTS", String(settings.showCents));
+//   props.setProperty("APP_ROLLOVER", String(settings.rollover));
+//   return true;
+// }
+
+// function getCurrencySettings() {
+//   var props = PropertiesService.getUserProperties();
+//   var code = props.getProperty("APP_CURRENCY") || "USD";
+//   var symbol = "$";
+//   if (code === "EUR") symbol = "€";
+//   if (code === "GBP") symbol = "£";
+//   return { code: code, symbol: symbol };
+// }
+
+// // -----------------------------------------------------------------------------
+// // NEW: GET UPCOMING BILLS
+// // -----------------------------------------------------------------------------
+// function getUpcomingBills() {
+//   const ss = SpreadsheetApp.getActiveSpreadsheet();
+//   const sheet = ss.getSheetByName("Bill Payment Tracker");
+//   if (!sheet) return [];
+
+//   const lastRow = sheet.getLastRow();
+//   // Data starts at Row 6
+//   if (lastRow < 6) return [];
+
+//   // Get Top 5 Rows (A6:D10)
+//   // Col A: Date, B: Due, C: Desc, D: Amount
+//   const rowsToGet = Math.min(6, lastRow - 5);
+//   const data = sheet.getRange(6, 1, rowsToGet, 4).getValues();
+//   const bills = [];
+
+//   data.forEach(row => {
+//      if(row[2]) { // If description exists
+//        bills.push({
+//          date: row[0], // Date Object
+//          due: row[1],  // "2 days"
+//          desc: row[2], // "Penny Mac"
+//          amount: row[3] // 1169.00
+//        });
+//      }
+//   });
+//   return bills;
+// }
+
+// // -----------------------------------------------------------------------------
+// // SPENDING TRENDS
+// // -----------------------------------------------------------------------------
+// function getSpendingTrendsData(period) {
+//   try {
+//     const ss = SpreadsheetApp.getActiveSpreadsheet();
+//     const sheet = ss.getSheetByName("Spending Trends");
+//     if (!sheet) throw new Error("Sheet 'Spending Trends' not found");
+
+//     // 1. Update Period if requested
+//     if (period) {
+//       sheet.getRange("C6").setValue(period);
+//       SpreadsheetApp.flush(); // Force update
+//     }
+
+//     const currentPeriod = sheet.getRange("C6").getValue();
+    
+//     // 2. Get Statement (B10)
+//     const statement = sheet.getRange("B10").getDisplayValue(); 
+
+//     // 3. Get Metrics
+//     // We add safety checks here in case rows are missing
+//     const topRange = sheet.getRange("B3:K8").getValues();
+//     if (topRange.length < 6) throw new Error("Dashboard header range is too small");
+
+//     const yesterday = topRange[0][0]; 
+//     const last7 = topRange[0][1];     
+//     const last30 = topRange[0][2];    
+//     const netWorth = topRange[2][2];  
+    
+//     const totIncome = topRange[5][0];  
+//     const totExpense = topRange[5][1]; 
+//     const cashFlow = topRange[5][2];   
+    
+//     let avgDaily = 0;
+//     const headers = topRange[4];
+//     const values = topRange[5]; 
+    
+//     const avgIdx = headers.findIndex(h => String(h).toLowerCase().includes("avg") || String(h).toLowerCase().includes("daily"));
+//     if (avgIdx > -1) avgDaily = values[avgIdx]; else avgDaily = values[7]; 
+
+//     // 4. Get Breakdown Lists
+//     const listRange = sheet.getRange("B11:C100").getValues();
+//     const incomeList = [];
+//     const expenseList = [];
+//     let currentSection = "";
+    
+//     listRange.forEach(row => {
+//       const label = String(row[0]).trim();
+//       const amount = row[1];
+      
+//       if (label === "INCOME") { currentSection = "income"; return; }
+//       if (label === "EXPENSE") { currentSection = "expense"; return; }
+      
+//       if (currentSection && label && label !== "" && amount !== "") {
+//         const item = { name: label, amount: amount };
+//         if (currentSection === "income") incomeList.push(item);
+//         else if (currentSection === "expense") expenseList.push(item);
+//       }
+//     });
+
+//     return {
+//       success: true, // Mark as successful
+//       currentPeriod: currentPeriod,
+//       statement: statement,
+//       metrics: { yesterday, last7, last30, netWorth, totIncome, totExpense, cashFlow, avgDaily },
+//       breakdown: { income: incomeList, expense: expenseList }
+//     };
+
+//   } catch (err) {
+//     // If ANY error happens above, we catch it here and return it
+//     return { success: false, error: err.toString() };
+//   }
+// }
+
+// function setCustomTrendsRange(fromDate, toDate) {
+//   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Spending Trends");
+  
+//   if (sheet) {
+//     // 1. Set Dropdown to "Custom" (C6)
+//     sheet.getRange("C6").setValue("Custom");
+    
+//     // 2. Set From Date (F6) and To Date (J6)
+//     sheet.getRange("F6").setValue(fromDate);
+//     sheet.getRange("J6").setValue(toDate);
+    
+//     SpreadsheetApp.flush();
+//   }
+// }
+
+// // -----------------------------------------------------------------------------
+// // GET INSIGHTS DATA
+// // -----------------------------------------------------------------------------
+// function getInsightsData(period, account) {
+//   const ss = SpreadsheetApp.getActiveSpreadsheet();
+//   const sheet = ss.getSheetByName("Insights");
+//   if (!sheet) return {};
+
+//   // --- 1. HANDLE UPDATES ---
+//   // If the frontend sent a new period, update J15
+//   if (period) {
+//     sheet.getRange("J15").setValue(period);
+//   }
+  
+//   // If the frontend sent a new account, update J13
+//   if (account) {
+//     sheet.getRange("J14").setValue(account);
+//   }
+
+//   // Flush to ensure formulas update before we read data
+//   if (period || account) {
+//     SpreadsheetApp.flush();
+//   }
+
+//   // --- 2. GET CURRENT STATES ---
+//   const currentPeriod = sheet.getRange("J15").getValue();
+//   const currentAccount = sheet.getRange("J14").getValue();
+
+//   // --- 3. GET ACCOUNT OPTIONS (Dynamic) ---
+//   // This grabs the dropdown list directly from J14's data validation
+//   let accountOptions = ["All Accounts"]; // Default fallback
+//   const rule = sheet.getRange("J14").getDataValidation();
+//   if (rule != null) {
+//     const criteriaType = rule.getCriteriaType();
+//     const args = rule.getCriteriaValues();
+    
+//     if (criteriaType === SpreadsheetApp.DataValidationCriteria.VALUE_IN_LIST) {
+//       // If it's a manual list
+//       accountOptions = args[0];
+//     } else if (criteriaType === SpreadsheetApp.DataValidationCriteria.VALUE_IN_RANGE) {
+//       // If it's a range (e.g., Settings!A2:A)
+//       const range = args[0];
+//       // Get values and flatten them into a simple array, filtering out empties
+//       accountOptions = range.getValues().flat().filter(String);
+//     }
+//   }
+
+//   // --- 4. GET DATA ---
+//   // Reads the main grid to find tables by header name
+//   const range = sheet.getRange("A1:L60").getDisplayValues();
+//   const statement = sheet.getRange("B17").getDisplayValue();
+  
+//   function findTable(t, c) {
+//      const start = range.findIndex(r => r[c] && String(r[c]).includes(t));
+//      if (start === -1) return [];
+//      const rows = [];
+//      for(let i=0; i<10; i++) {
+//         const r = range[start + 2 + i];
+//         if(!r || !r[c]) break; 
+//         rows.push({ c1: r[c], c2: r[c+1], c3: r[c+4] });
+//      }
+//      return rows;
+//   }
+
+//   return {
+//     currentPeriod: currentPeriod,
+//     currentAccount: currentAccount,
+//     accountOptions: accountOptions,
+//     statement: statement,
+//     income: findTable("Top 10 Income Categories", 1),   
+//     expense: findTable("Top 10 Expense Categories", 7), 
+//     inflows: findTable("Top 10 Inflows", 1),            
+//     outflows: findTable("Top 10 Outflows", 7)           
+//   };
+// }
+
+// function getInsightsStatement() {
+//   const sheet = SpreadsheetApp
+//     .getActiveSpreadsheet()
+//     .getSheetByName("Insights");
+
+//   return sheet ? sheet.getRange("B17").getDisplayValue() : "";
+// }
+
+// function setInsightsPeriod(period) {
+//   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Insights");
+//   sheet.getRange("J15").setValue(period);
+//   SpreadsheetApp.flush();
+// }
+
+// function setInsightsAccount(account) {
+//   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Insights");
+//   sheet.getRange("J14").setValue(account);
+//   SpreadsheetApp.flush();
+// }
+
+// function setCustomInsightsRange(fromDate, toDate) {
+//   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Insights");
+  
+//   // 1. Set the Dropdown to "Custom" (J15)
+//   sheet.getRange("J15").setValue("Custom");
+  
+//   // 2. Set the Date Range (J16 and L16)
+//   sheet.getRange("J16").setValue(fromDate);
+//   sheet.getRange("L16").setValue(toDate);
+  
+//   SpreadsheetApp.flush();
+// }
+
+// // -----------------------------
+// // GET MONTLY BUDGET DATA
+// // -----------------------------
+
+// function getMonthlyBudgetData() {
+//   const ss = SpreadsheetApp.getActiveSpreadsheet();
+//   let sheet = ss.getSheetByName('Monthly Budget');
+
+//   if (!sheet) sheet = ss.getSheetByName('Monthly Budget View');
+//   if (!sheet) return { summary: {}, items: [] };
+
+//   // 1. SETUP DATE
+//   const now = new Date();
+//   const year = now.getFullYear();
+//   const month = Utilities.formatDate(now, Session.getScriptTimeZone(), "MMMM");
+
+//   // Force the sheet to look at the current Month/Year
+//   sheet.getRange("H2").setValue(year);
+//   sheet.getRange("H3").setValue(month);
+//   SpreadsheetApp.flush();
+
+//   const dateLabel = month + " " + year;
+
+//   // 2. GET EXISTING SUMMARY
+//   const summaryValues = sheet.getRange("E7:H7").getValues()[0];
+//   const summary = { 
+//     spendBudget: summaryValues[0], 
+//     spendActual: summaryValues[1], 
+//     incomeBudget: summaryValues[2], 
+//     incomeActual: summaryValues[3], 
+//     dateLabel: dateLabel 
+//   };
+  
+//   // 3. GET EXISTING LINE ITEMS
+//   // We assume: Col 1=?, Col 2=Category, ... Col 6=Budget, Col 7=Actual, Col 8=Available
+//   // Note: Array indices are 0-based, so Row[5] is Column 6.
+//   const data = sheet.getRange(15, 1, sheet.getLastRow(), sheet.getLastColumn()).getValues();
+//   let items = [];
+
+//   // --- NEW: ROLLOVER CALCULATION SETUP ---
+//   const props = PropertiesService.getUserProperties();
+//   const isRolloverEnabled = (props.getProperty("APP_ROLLOVER") === 'true');
+//   let rolloverMap = {};
+
+//   if (isRolloverEnabled) {
+//     try {
+//       const tSheet = ss.getSheetByName("Transactions");
+//       const cSheet = ss.getSheetByName("Categories");
+      
+//       // Get all Categories and their Monthly Budget Amounts
+//       const catData = cSheet.getRange(2, 1, cSheet.getLastRow()-1, 4).getValues(); 
+//       let catBudgets = {};
+//       catData.forEach(r => { if(r[0]) catBudgets[r[0]] = parseFloat(r[3]) || 0; });
+
+//       // Calculate Months Passed in current year (Jan = 0)
+//       const currentMonthIndex = now.getMonth(); 
+      
+//       if (currentMonthIndex > 0) {
+//         // Init map with (MonthlyBudget * MonthsPassed)
+//         for (let cat in catBudgets) {
+//            rolloverMap[cat] = catBudgets[cat] * currentMonthIndex;
+//         }
+
+//         // Subtract Actual Spending from Jan 1 to End of Last Month
+//         const startOfYear = new Date(year, 0, 1);
+//         const endOfLastMonth = new Date(year, currentMonthIndex, 0);
+        
+//         const tRows = tSheet.getRange(2, 1, tSheet.getLastRow()-1, 5).getValues();
+//         tRows.forEach(r => {
+//            const tDate = new Date(r[1]);
+//            const tCat = r[3];
+//            const tAmt = parseFloat(r[4]) || 0;
+           
+//            if (tCat && rolloverMap.hasOwnProperty(tCat) && tDate >= startOfYear && tDate <= endOfLastMonth) {
+//               // If expense (negative), we add it to the positive budget to reduce it?
+//               // Standard logic: Rollover = (Budget - Spent). 
+//               // Since Spent is negative in your system, it is (Budget + Spent).
+//               // Ex: Budget 100. Spent -90. Result 10.
+//               rolloverMap[tCat] += tAmt; 
+//            }
+//         });
+//       }
+//     } catch (e) {
+//       console.error("Rollover Error: " + e);
+//     }
+//   }
+//   // ---------------------------------------
+
+//   // 4. BUILD ITEM LIST (Preserving your logic + Adding Rollover)
+//   data.forEach(row => {
+//     // Check if category name exists (Column 2 -> Index 1)
+//     if (row[1] && String(row[1]).trim() !== "") {
+       
+//        // Only add if there is a budget (Index 5) OR actual spend (Index 6)
+//        if (row[5] !== 0 || row[6] !== 0) {
+//          let type = "Expense";
+//          // Logic to determine Income/Expense
+//          if (Math.abs(row[7] - (row[6] - row[5])) < 0.05) type = "Income";
+         
+//          // Setup Basic Data from your Sheet
+//          let budget = parseFloat(row[5]) || 0;
+//          let actual = parseFloat(row[6]) || 0;
+//          let available = parseFloat(row[7]) || 0; // This comes from sheet formula
+//          let rolloverVal = 0;
+
+//          // Apply Rollover to Expense Categories
+//          if (isRolloverEnabled && type === 'Expense') {
+//             rolloverVal = rolloverMap[row[1]] || 0;
+//             // Add rollover to the Sheet's calculated availability
+//             available += rolloverVal;
+//          }
+
+//          items.push({ 
+//            category: row[1], 
+//            budget: budget, 
+//            actual: actual, 
+//            available: available, // Updated with rollover
+//            rollover: rolloverVal, // Sent to frontend for the badge
+//            type: type 
+//          });
+//        }
+//     }
+//   });
+
+//   return { summary, items };
+// }
+
+// // 1. UPDATED FETCHER: Returns ALL debts, but marks them as enabled/disabled
+// function getFullDebtDetails() {
+//   const ss = SpreadsheetApp.getActiveSpreadsheet();
+//   const sheet = ss.getSheetByName('Debt Payoff Planner');
+//   if (!sheet) return { summary: {}, debts: [], strategyOptions: [], currentStrategy: "", monthlyPayoffGoal: "$0" };
+
+//   // --- 1. GET STRATEGY & GOAL ---
+//   const currentStrategy = sheet.getRange("D4").getValue();
+//   const monthlyPayoffGoal = sheet.getRange("D5").getDisplayValue();
+
+//   let strategyOptions = ["Snowball", "Avalanche", "Ranked"];
+//   const rule = sheet.getRange("D4").getDataValidation();
+//   if (rule != null) {
+//     const criteriaType = rule.getCriteriaType();
+//     const args = rule.getCriteriaValues();
+//     if (criteriaType === SpreadsheetApp.DataValidationCriteria.VALUE_IN_LIST) {
+//       strategyOptions = args[0];
+//     } else if (criteriaType === SpreadsheetApp.DataValidationCriteria.VALUE_IN_RANGE) {
+//       strategyOptions = args[0].getValues().flat().filter(String);
+//     }
+//   }
+
+//   // --- 2. GET SUMMARY METRICS ---
+//   const payoffDate = sheet.getRange("D9").getDisplayValue();
+//   const totalDebt = sheet.getRange("D10").getDisplayValue();
+//   const estInterest = sheet.getRange("D12").getDisplayValue();
+//   const monthlyInterest = sheet.getRange("D13").getDisplayValue();
+
+//   // --- 3. PROCESS DEBTS & CALCULATE PROGRESS ---
+//   // We grab all data to find headers and process rows
+//   const headers = sheet.getRange(15, 1, 1, sheet.getLastColumn()).getValues()[0];
+//   const data = sheet.getRange(16, 1, sheet.getLastRow(), sheet.getLastColumn()).getDisplayValues();
+  
+//   // Helper to find column index by name (robust against column shifting)
+//   const getIdx = (k) => headers.findIndex(h => String(h).toLowerCase().replace(/\n/g," ").includes(k));
+  
+//   const idxAcct = getIdx("account"); 
+//   const idxRate = getIdx("interest"); 
+//   const idxMin = getIdx("min"); 
+//   const idxRank = getIdx("rank"); 
+  
+//   // We use your formula logic here: G=Starting, H=Current
+//   // In the array, A=0, so G=6, H=7.
+//   const idxStart = 6; 
+//   const idxBal = 7; 
+//   const idxDate = getIdx("paid off"); 
+//   const idxRec = getIdx("recommended"); 
+
+//   const debts = [];
+//   let sumStarting = 0;
+//   let sumCurrent = 0;
+  
+//   data.forEach(row => {
+//     // Clean and parse numbers for calculation
+//     const rawStart = parseFloat(String(row[idxStart]).replace(/[^0-9.-]+/g,"")) || 0;
+//     const rawBal = parseFloat(String(row[idxBal]).replace(/[^0-9.-]+/g,"")) || 0;
+//     const isEnabled = String(row[0]).toUpperCase() === "TRUE"; 
+
+//     // Replicate the SUMIF(A:A, true, ...) logic from your formula
+//     if (isEnabled) {
+//       sumStarting += rawStart;
+//       sumCurrent += rawBal;
+//     }
+
+//     // Build debt object for the list
+//     if (row[idxAcct] && rawBal > 0) {
+//       debts.push({ 
+//         fullName: row[idxAcct], 
+//         account: String(row[idxAcct]).split(" - ")[0], 
+//         rate: row[idxRate], 
+//         minPayment: row[idxMin], 
+//         rank: row[idxRank], 
+//         balance: row[idxBal], 
+//         payoffDate: row[idxDate], 
+//         recPayment: row[idxRec],
+//         isEnabled: isEnabled
+//       });
+//     }
+//   });
+
+//   // Calculate Percentage: (Starting - Current) / Starting
+//   let progressPercent = 0;
+//   if (sumStarting > 0) {
+//     progressPercent = ((sumStarting - sumCurrent) / sumStarting) * 100;
+//   }
+//   // Clamp between 0 and 100
+//   progressPercent = Math.max(0, Math.min(100, progressPercent));
+
+//   // Sort logic for UI presentation
+//   debts.sort((a, b) => {
+//     if (a.isEnabled === b.isEnabled) {
+//        return Number(a.rank) - Number(b.rank);
+//     }
+//     return a.isEnabled ? -1 : 1;
+//   });
+
+//   return { 
+//     summary: { 
+//       totalDebt, 
+//       payoffDate,
+//       estInterest,
+//       monthlyInterest,
+//       progressPercent 
+//     }, 
+//     debts: debts,
+//     currentStrategy: currentStrategy,
+//     strategyOptions: strategyOptions,
+//     monthlyPayoffGoal: monthlyPayoffGoal
+//   };
+// }
+
+// // --- NEW: UPDATE D4 ---
+// function setDebtStrategy(newStrategy) {
+//   const ss = SpreadsheetApp.getActiveSpreadsheet();
+//   const sheet = ss.getSheetByName('Debt Payoff Planner');
+//   sheet.getRange("D4").setValue(newStrategy);
+//   SpreadsheetApp.flush(); 
+// }
+
+// // --- NEW: UPDATE D5 ---
+// function setMonthlyPayoffGoal(amount) {
+//   const ss = SpreadsheetApp.getActiveSpreadsheet();
+//   const sheet = ss.getSheetByName('Debt Payoff Planner');
+//   // We set the value directly; Google Sheets will typically handle the currency formatting
+//   sheet.getRange("D5").setValue(amount);
+//   SpreadsheetApp.flush();
+// }
+
+// /**
+//  * Returns the highest priority debt to display on the dashboard card
+//  */
+// function getDebtFocus() {
+//   const data = getFullDebtDetails();
+//   if (data.debts && data.debts.length > 0) {
+//       const activeDebts = data.debts.filter(d => d.isEnabled);
+//       if (activeDebts.length > 0) {
+//          const top = activeDebts.find(d => d.rank == 1) || activeDebts[0];
+//          return { name: top.account, amount: top.recPayment, balance: top.balance };
+//       }
+//   }
+//   return null;
+// }
+
+// function toggleDebtStatus(accountName, isChecked) {
+//   const ss = SpreadsheetApp.getActiveSpreadsheet();
+//   const sheet = ss.getSheetByName('Debt Payoff Planner');
+//   const lastRow = sheet.getLastRow();
+//   const data = sheet.getRange(16, 2, lastRow-15, 1).getValues(); 
+  
+//   for (let i = 0; i < data.length; i++) {
+//     if (String(data[i][0]) === accountName) {
+//       sheet.getRange(i + 16, 1).setValue(isChecked);
+//       return "Updated";
+//     }
+//   }
+//   return "Account Not Found";
+// }
+
+// function getNetWorthData() {
+//   const ss = SpreadsheetApp.getActiveSpreadsheet();
+//   const sheet = ss.getSheetByName("Accounts"); 
+//   if (!sheet) return { total: 0, assets: [], liabilities: [] };
+//   const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+//   // Dynamic column finding
+//   const getIdx = (k) => headers.findIndex(h => String(h).toLowerCase().includes(k));
+//   const idxName = getIdx("account"); const idxBal = getIdx("balance"); const idxClass = getIdx("class"); const idxGroup = getIdx("group");
+  
+//   const data = sheet.getRange(2, 1, sheet.getLastRow(), sheet.getLastColumn()).getValues();
+//   const assets = []; const liabilities = []; let totalAssets = 0; let totalLiab = 0;
+  
+//   data.forEach(row => {
+//     if (row[idxName]) {
+//        const bal = parseFloat(String(row[idxBal]).replace(/[^0-9.-]+/g, "")) || 0;
+//        const classType = (idxClass > -1) ? String(row[idxClass]).toLowerCase() : "";
+//        const groupName = (idxGroup > -1) ? String(row[idxGroup]) : "";
+//        // Identify liabilities based on keywords
+//        const isLiability = classType.includes("liability") || groupName.toLowerCase().includes("credit") || groupName.toLowerCase().includes("loan");
+//        const item = { name: row[idxName], balance: bal, group: groupName };
+//        if (isLiability) { liabilities.push(item); totalLiab += bal; } 
+//        else { assets.push(item); totalAssets += bal; }
+//     }
+//   });
+//   return { total: totalAssets - totalLiab, totAssets: totalAssets, totLiab: totalLiab, assets, liabilities };
+// }
+
+// // --- WEEKLY TRENDS DATA FETCHER ---
+// function getWeeklyTrendsData() {
+//   const ss = SpreadsheetApp.getActiveSpreadsheet();
+//   const sheet = ss.getSheetByName("Weekly Trends"); //
+//   if (!sheet) return null;
+
+//   const lastRow = sheet.getLastRow();
+//   if (lastRow < 6) return null; 
+
+//   // 1. Get Headers (Dates) from Row 3, Cols C-H (6 cols)
+//   const headerRange = sheet.getRange(3, 3, 1, 6);
+//   const headers = headerRange.getDisplayValues()[0]; 
+
+//   // 2. Get Totals from Row 4, Cols C-H
+//   const totalRange = sheet.getRange(4, 3, 1, 6);
+//   const totals = totalRange.getDisplayValues()[0];
+
+//   // 3. Get CATEGORY Names & Data
+//   // Based on your specific sheet layout (Row 6 start, 6 cols wide)
+//   const dataRange = sheet.getRange(6, 3, lastRow - 5, 6);
+  
+//   // We need DisplayValues for text ($100) AND Values for math (100)
+//   const displayValues = dataRange.getDisplayValues();
+//   const rawValues = dataRange.getValues();
+
+//   return { 
+//     headers: headers, 
+//     totals: totals, 
+//     displayRows: displayValues,
+//     rawRows: rawValues
+//   };
+// }
+
+// // -----------------------------------------------------------------------------
+// // MONTHLY CALENDAR DATA FETCHER (FINAL - J1/J2 FIX)
+// // -----------------------------------------------------------------------------
+// function getCalendarData() {
+//   const ss = SpreadsheetApp.getActiveSpreadsheet();
+//   const sheet = ss.getSheetByName("Monthly Budget Calendar"); 
+//   if (!sheet) return { year: "Error", month: "Sheet Not Found", budget: "$0", weeks: [] };
+
+//   // 1. Fetch Header Info
+//   // Updated per user instruction: Year=J1, Month=J2, Budget=J3
+//   const yearStr = sheet.getRange("J1").getDisplayValue();
+//   const monthStr = sheet.getRange("J2").getDisplayValue();
+//   const budget = sheet.getRange("J3").getDisplayValue(); 
+
+//   // 2. Determine "Today" for highlighting in the UI
+//   const todayObj = new Date();
+//   const currentRealMonth = todayObj.toLocaleString('default', { month: 'long' });
+//   const currentRealYear = todayObj.getFullYear().toString();
+//   const currentRealDay = todayObj.getDate();
+  
+//   // Only highlight if the Sheet matches the Real World date
+//   const isActiveMonth = (monthStr === currentRealMonth && yearStr === currentRealYear);
+
+//   // 3. Setup Payday Reference (December 19, 2025)
+//   // Month is 0-indexed in JS (0=Jan, 11=Dec)
+//   // This calculates bi-weekly paydays based on this anchor date
+//   const refPayDay = new Date(2025, 11, 19);
+//   refPayDay.setHours(12, 0, 0, 0); // Set to noon to avoid DST issues
+
+//   // Helper to parse Month String to Index (January -> 0)
+//   const monthsMap = {
+//     "January":0, "February":1, "March":2, "April":3, "May":4, "June":5,
+//     "July":6, "August":7, "September":8, "October":9, "November":10, "December":11
+//   };
+//   const sheetMonthIdx = monthsMap[monthStr];
+//   const sheetYearInt = parseInt(yearStr);
+
+//   // 4. Fetch Grid (Rows 8-49, Cols A-N)
+//   const range = sheet.getRange(8, 1, 42, 14); 
+//   const values = range.getDisplayValues();
+
+//   const weeks = [];
+//   let monthState = 'current'; 
+//   let lastDateNum = 0;
+  
+//   // 5. Scan row by row
+//   for (let r = 0; r < values.length; r++) {
+//     const rowCells = values[r];
+    
+//     // Check if this row is an "Actuals" row (The grid has stacked cells for Day/Plan/Actual)
+//     const hasActuals = rowCells.some(cell => String(cell).trim().startsWith("Actuals"));
+
+//     if (hasActuals) {
+//       const weekArray = [null, null, null, null, null, null, null];
+//       let foundDay = false;
+
+//       for (let c = 0; c < rowCells.length; c++) {
+//         const cellText = String(rowCells[c]);
+        
+//         if (cellText.trim().startsWith("Actuals")) {
+//           const dayIndex = Math.floor(c / 2);
+          
+//           if (dayIndex >= 0 && dayIndex <= 6) {
+//              // A. Get Date (2 rows up in the grid)
+//              let dateVal = (r >= 2) ? values[r-2][c] : "";
+             
+//              // B. Month State Logic (Prev/Current/Next)
+//              // This determines if a day like "31" belongs to prev month or current
+//              const dateNum = parseInt(dateVal, 10);
+//              if (!isNaN(dateNum)) {
+//                 if (lastDateNum === 0) {
+//                    if (dateNum > 20) monthState = 'prev';
+//                    else monthState = 'current';
+//                 }
+//                 else if (dateNum < lastDateNum) {
+//                    if (monthState === 'prev') monthState = 'current';
+//                    else if (monthState === 'current') monthState = 'next';
+//                 }
+//                 lastDateNum = dateNum;
+//              }
+
+//              // C. Get Values (Actuals, Cumulative, Main Plan Value)
+//              const actualsAmount = (c + 1 < rowCells.length) ? values[r][c+1] : "";
+//              const cumulativeAmount = (r + 1 < values.length) ? values[r+1][c+1] : "";
+//              const mainVal = (r + 2 < values.length) ? values[r+2][c] : "";
+
+//              if (dateVal) {
+
+//               // --- START PAYDAY CALCULATOR ---
+//               let isPayday = false;
+//               if (!isNaN(dateNum) && sheetMonthIdx !== undefined){
+//                 // Determine the specific Year and Month for this cell
+//                 // based on if it's 'prev', 'current', or 'next'
+//                 let cellYear = sheetYearInt;
+//                 let cellMonth = sheetMonthIdx;
+
+//                 if (monthState === 'prev'){
+//                   cellMonth--;
+//                   if (cellMonth < 0) { cellMonth = 11; cellYear--; }
+//                 } else if (monthState === 'next') {
+//                   cellMonth++;
+//                   if (cellMonth > 11) { cellMonth = 0; cellYear++; }
+//                 }
+
+//                 // Create Date object for this cell
+//                 const cellDate = new Date(cellYear, cellMonth, dateNum);
+//                 cellDate.setHours(12, 0, 0, 0); // Noon to match reference
+
+//                 // Calculate difference in days
+//                 const diffTime = cellDate.getTime() - refPayDay.getTime();
+//                 const diffDays = Math.round(diffTime / (1000 * 3600 * 24));
+
+//                 // Check if divisible by 14 (Bi-Weekly)
+//                 if (diffDays % 14 === 0){
+//                   isPayday = true;
+//                 }
+//               }
+//                weekArray[dayIndex] = {
+//                  day: dateVal,
+//                  actuals: "Actuals " + actualsAmount, 
+//                  cumulative: "Cumulative " + cumulativeAmount,
+//                  mainValue: mainVal,
+//                  type: monthState,
+//                  isToday: (isActiveMonth && monthState === 'current' && parseInt(dateVal) === currentRealDay),
+//                  isPayday: isPayday
+//                };
+//                foundDay = true;
+//              }
+//           }
+//         }
+//       }
+//       if (foundDay) weeks.push(weekArray);
+//     }
+//   }
+
+//   return { year: yearStr, month: monthStr, budget, weeks };
+// }
+
+// function getFullAccountList(){
+//   var ss = SpreadsheetApp.getActiveSpreadsheet();
+//   var sheet = ss.getSheetByName("Accounts");
+//   //Get data from A2 to C (Name, Class, Balance). We will ignore Class (index 1)
+//   var data = sheet.getRange(2,1,sheet.getLastRow() - 1, 3).getValues();
+
+//   // Map data to a clean object, filtering out empty rows
+//   var accounts = [];
+//   for (var i = 0; i <data.length; i++){
+//     if (data[i][0] !== ""){ // If name is not empty
+//       accounts.push({
+//         name: data[i][0],
+//         balance: data[i][2] // Col C is index 2
+//       });
+//     }
+//   }
+//   return accounts;
+// }
+
+// /**
+//  * FETCH TRANSACTIONS FOR A SPECIFIC ACCOUNT
+//  */
+// function getAccountHistory(accountName) {
+//   var ss = SpreadsheetApp.getActiveSpreadsheet();
+//   var sheet = ss.getSheetByName("Transactions");
+//   if (!sheet) return [];
+  
+//   var lastRow = sheet.getLastRow();
+//   // Get all data (Rows 2 down to the end)
+//   var data = sheet.getRange(2, 1, lastRow - 1, sheet.getLastColumn()).getValues();
+  
+//   // --- COLUMN CONFIGURATION (A=0, B=1, C=2...) ---
+//   // Double check these against your specific sheet layout
+//   var colIdx = { 
+//     date: 1,   // Column B (Change to 0 if Date is in Col A)
+//     desc: 2,   // Column C
+//     cat:  3,   // Column D
+//     amt:  4,   // Column E
+//     acc:  5    // Column F (Matches your screenshot)
+//   }; 
+//   // -----------------------------------------------
+  
+//   var results = [];
+  
+//   // 1. Prepare the Target Name (The full name you clicked)
+//   // We trim spaces and use lowercase to avoid case-sensitive errors
+//   var targetFull = accountName.toString().trim().toLowerCase();
+
+//   for (var i = 0; i < data.length; i++) {
+//     try {
+//       var row = data[i];
+//       var rowAccountFull = String(row[colIdx.acc] || "").trim().toLowerCase();
+      
+//       // 2. EXACT MATCH CHECK
+//       // Now we compare the FULL strings directly
+//       if (rowAccountFull === targetFull || accountName === 'All') {
+         
+//          // Safe Date Handling
+//          var rawDate = row[colIdx.date];
+//          var dateObj = (rawDate instanceof Date) ? rawDate : new Date(rawDate);
+//          if (isNaN(dateObj.getTime())) dateObj = new Date(); 
+
+//          results.push({
+//           rowNumber: i + 2,
+//            date: dateObj.getTime(),
+//            desc: row[colIdx.desc] || "No Description",
+//            category: row[colIdx.cat] || "Uncategorized",
+//            amount: row[colIdx.amt] || 0,
+//            account: row[colIdx.acc] // Return original casing for display
+//          });
+//       }
+//     } catch (e) {
+//       console.log("Error parsing row " + i);
+//     }
+//   }
+  
+//   // Sort by Date Descending
+//   results.sort(function(a, b) { return b.rowNumber - a.rowNumber; });
+  
+//   return results.slice(0, 30);
+// }
+
+// function getCalendarDataForMonth(month, year) {
+//   const data = getCalendarData(); // your existing function
+//   data.month = month || data.month;
+//   data.year = year || data.year;
+//   return data;
+// }
+
+// function updateSheetMonthYear(month, year) {
+//   const ss = SpreadsheetApp.getActiveSpreadsheet();
+//   const sheet = ss.getSheetByName("Monthly Budget Calendar");
+//   if (!sheet) return;
+
+//   sheet.getRange("J1").setValue(year);
+//   sheet.getRange("J2").setValue(month);
+// }
+
+// /**
+//  * Run this function ONCE to set up the automatic monthly update.
+//  */
+// function createMonthlyTrigger(){
+//   // 1. Delete existing triggers to prevent duplicates
+//   const triggers = ScriptApp.getProjectTriggers();
+//   for (let i = 0; i < triggers.length; i++){
+//     if (triggers[i].getHandlerFunction() === 'getMonthlyBudgetData'){
+//       ScriptApp.deleteTrigger(triggers[i]);
+//     }
+//   }
+
+//   // 2. Create a new trigger for the 1st of every month at 6 AM
+//   ScriptApp.newTrigger('getMonthlyBudgetData')
+//     .timeBased()
+//     .onMonthDay(1)
+//     .atHour(6)
+//     .create();
+
+//   console.log("Trigger created! Your budget sheet will now update automatically on the 1st of every month.");
+// }
+
+// // --- AUTOCAT RULE LOGIC ---
+// function getAutoCatRules() {
+//   const ss = SpreadsheetApp.getActiveSpreadsheet();
+  
+//   // 1. Try exact match
+//   let sheet = ss.getSheetByName('AutoCat');
+  
+//   // 2. If not found, try case-insensitive search
+//   if (!sheet) {
+//     const sheets = ss.getSheets();
+//     for (let s of sheets) {
+//       if (s.getName().toLowerCase().replace(/\s/g, '') === 'autocat') {
+//         sheet = s;
+//         break;
+//       }
+//     }
+//   }
+
+//   // 3. If still not found, return empty (and log it)
+//   if (!sheet) {
+//     console.log("Error: Could not find a sheet named 'AutoCat'");
+//     return [];
+//   }
+  
+//   const lastRow = sheet.getLastRow();
+//   if (lastRow < 2) {
+//     console.log("Error: Sheet found, but no data rows detected (LastRow < 2)");
+//     return [];
+//   }
+  
+//   // 4. Get Data
+//   // We grab all data from A2 to B[LastRow]
+//   const values = sheet.getRange(2, 1, lastRow - 1, 2).getValues();
+  
+//   // 5. Filter out completely empty rows just in case
+//   const cleanRules = [];
+//   values.forEach((row, index) => {
+//     // Check if both cells aren't empty
+//     if (row[0] !== "" || row[1] !== "") {
+//       cleanRules.push({
+//         rowId: index + 2, // Map back to original sheet row
+//         category: row[0],
+//         description: row[1]
+//       });
+//     }
+//   });
+
+//   return cleanRules;
+// }
+
+// function addAutoCatRule(category, description){
+//   const ss = SpreadsheetApp.getActiveSpreadsheet();
+//   const sheet = ss.getSheetByName('AutoCat');
+//   sheet.appendRow([category, description]);
+// }
+
+// function deleteAutoCatRule(rowId) {
+//   const ss = SpreadsheetApp.getActiveSpreadsheet();
+//   const sheet = ss.getSheetByName('AutoCat');
+//   sheet.deleteRow(rowId);
+// }
+
+// function editAutoCatRule(rowId, category, description) {
+//   const ss = SpreadsheetApp.getActiveSpreadsheet();
+//   const sheet = ss.getSheetByName('AutoCat');
+//   // Update Columns A and B for that specific row
+//   sheet.getRange(rowId, 1, 1, 2).setValues([[category, description]]);
+// }
+
+// function getCategoryList() {
+//   const ss = SpreadsheetApp.getActiveSpreadsheet();
+//   // Try to find the Categories sheet
+//   let sheet = ss.getSheetByName('Categories');
+//   if (!sheet) sheet = ss.getSheetByName('Category'); // Try singular just in case
+  
+//   if (!sheet) return [];
+  
+//   const lastRow = sheet.getLastRow();
+//   if (lastRow < 2) return []; // No data found
+  
+//   // Get Column A (Row 2 down to the end)
+//   const values = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+  
+//   // Flatten the array, remove duplicates, and sort A-Z
+//   const cleanList = values.map(r => r[0]).filter(c => c !== "");
+//   return [...new Set(cleanList)].sort();
+// }
+
+// // --- CATEGORY MANAGER LOGIC ---
+
+// function getCategoriesData() {
+//   const ss = SpreadsheetApp.getActiveSpreadsheet();
+//   const sheet = ss.getSheetByName('Categories');
+//   if (!sheet) return [];
+
+//   // --- FIX START ---
+//   // 1. Get current time
+//   const now = new Date();
+  
+//   // 2. Format it directly into a string like "12/01/2025" using the SHEET'S time zone.
+//   //    Notice the pattern "MM/01/yyyy" -> This HARDCODES the day to be the 1st.
+//   //    This makes it impossible to roll back to the 30th (safe date logic).
+//   const cleanDateString = Utilities.formatDate(now, ss.getSpreadsheetTimeZone(), "MM/01/yyyy");
+  
+//   const dateCell = sheet.getRange("E1");
+//   dateCell.setValue(cleanDateString);    // Sends "12/01/2025" as simple text
+//   dateCell.setNumberFormat("MMM yyyy");  // Ensures it looks like "Dec 2025"
+//   // --- FIX END ---
+
+//   // 2. Get Data
+//   const lastRow = sheet.getLastRow();
+//   if (lastRow < 2) return [];
+
+//   const data = sheet.getRange(2, 1, lastRow - 1, 5).getValues();
+
+//   return data.map((row, index) => ({
+//     rowId: index + 2,
+//     name: row[0],
+//     group: row[1],
+//     type: row[2],
+//     amount: row[4] 
+//   })).filter(item => item.name !== ""); 
+// }
+
+// function addCategory(name, group, type, amount) {
+//   const ss = SpreadsheetApp.getActiveSpreadsheet();
+//   const sheet = ss.getSheetByName('Categories');
+  
+//   // Construct the row array
+//   // A=Name, B=Group, C=Type, D="", E...P=Amount
+//   let rowData = [name, group, type, ""];
+  
+//   // Fill amounts for E through P (12 months)
+//   // This automatically sets the budget for the whole year
+//   for (let i = 0; i < 12; i++) {
+//     rowData.push(amount);
+//   }
+
+//   sheet.appendRow(rowData);
+// }
+
+// function editCategory(rowId, name, group, type, amount) {
+//   const ss = SpreadsheetApp.getActiveSpreadsheet();
+//   const sheet = ss.getSheetByName('Categories');
+  
+//   // Update Info (Cols A, B, C)
+//   sheet.getRange(rowId, 1, 1, 3).setValues([[name, group, type]]);
+  
+//   // Update Amounts (Cols E through P) -> Length 12
+//   // Updates the budget for the whole year at once
+//   const amountArray = new Array(12).fill(amount);
+//   sheet.getRange(rowId, 5, 1, 12).setValues([amountArray]);
+// }
+
+// function deleteCategory(rowId) {
+//   const ss = SpreadsheetApp.getActiveSpreadsheet();
+//   const sheet = ss.getSheetByName('Categories');
+//   sheet.deleteRow(rowId);
+// }
+
+// // --- WEEKLY ANALYSIS SHEET LOGIC (WITH BAR DATA) ---
+// function getWeeklyAnalysisData(period, category) {
+//   const ss = SpreadsheetApp.getActiveSpreadsheet();
+//   const sheet = ss.getSheetByName("Weekly Analysis");
+//   const catSheet = ss.getSheetByName("Categories");
+  
+//   if (!sheet) return { period: 0, category: "Error", options: [], table: [], isExpense: true };
+
+//   // 1. Update Sheet if params are passed
+//   if (period) sheet.getRange("C5").setValue(period);
+//   if (category) sheet.getRange("C6").setValue(category);
+//   if (period || category) SpreadsheetApp.flush();
+
+//   // 2. Fetch Config
+//   const currentPeriod = sheet.getRange("C5").getValue();
+//   const currentCat = sheet.getRange("C6").getValue();
+//   // FETCH D15: This checkbox determines if High Spending is Bad (Red) or Good (Green)
+//   const isExpense = sheet.getRange("D15").getValue(); 
+
+//   // 3. FETCH DROPDOWN OPTIONS
+//   let options = [];
+//   if (catSheet && catSheet.getLastRow() > 1) {
+//     const rawData = catSheet.getRange(2, 1, catSheet.getLastRow() - 1, 1).getValues();
+//     options = rawData.flat().filter(String).sort();
+//   } else {
+//     options = ["Uncategorized", "Groceries", "Rent", "Utilities"];
+//   }
+
+//   // 4. Fetch Analysis Table
+//   const data = sheet.getRange("B8:D12").getDisplayValues();
+  
+//   const table = data.map(r => ({
+//     label: r[0] || "",
+//     date: r[1] || "",
+//     value: r[2] || "$0"
+//   }));
+
+//   return {
+//     period: currentPeriod,
+//     category: currentCat,
+//     options: options,
+//     table: table,
+//     isExpense: isExpense // <-- Send this to the HTML
+//   };
+// }
+
+// function deleteTransaction(rowNumber) {
+//   const ss = SpreadsheetApp.getActiveSpreadsheet();
+//   const sheet = ss.getSheetByName('Transactions');
+
+//   // Get total number of rows currently in the sheet
+//   const maxRows = sheet.getMaxRows();
+  
+//   // Safety check: ensure rowNumber is valid
+//   if (!rowNumber || isNaN(rowNumber) || rowNumber < 2) {
+//     throw new Error("Invalid row number provided.");
+//   }
+
+//   if (rowNumber > maxRows) {
+//     console.log("Row " + rowNumber + " was out of bounds (already deleted).");
+//     return "Success";
+//   }
+  
+//   // Delete the row
+//   sheet.deleteRow(rowNumber);
+//   return "Success";
+// }
+
+// /**
+//  * Generates chart data including Budget Limits for the current month.
+//  * Replace your current chart data fetching logic with this.
+//  */
+// function getBudgetChartData() {
+//   const ss = SpreadsheetApp.getActiveSpreadsheet();
+//   const transSheet = ss.getSheetByName('Transactions');
+//   const catSheet = ss.getSheetByName('Categories');
+
+//   // 1. SETUP DATES
+//   const today = new Date();
+//   const currentMonth = today.getMonth();
+//   const currentYear = today.getFullYear();
+//   const currentMonthName = Utilities.formatDate(today, Session.getScriptTimeZone(), "MMM yyyy");
+
+//   // 2. FIND LIMIT COLUMN (Dynamic Month Search)
+//   const catData = catSheet.getDataRange().getValues();
+//   const headers = catData[0];
+//   let limitColIdx = -1;
+
+//   for (let j = 0; j < headers.length; j++) {
+//     const h = headers[j];
+//     if (h instanceof Date) {
+//       if (h.getMonth() === currentMonth && h.getFullYear() === currentYear) { limitColIdx = j; break; }
+//     } else if (String(h).includes(currentMonthName)) {
+//       limitColIdx = j; break;
+//     }
+//   }
+
+//   // Map Limits: { "Groceries": 500, "Sports": 100 }
+//   let limits = {};
+//   if (limitColIdx > -1) {
+//     for (let i = 1; i < catData.length; i++) {
+//       let catName = catData[i][0];
+//       let limit = catData[i][limitColIdx];
+//       if (typeof limit === 'number') limits[catName] = limit;
+//     }
+//   }
+
+//   // 3. SUM TRANSACTIONS (Current Month)
+//   const transData = transSheet.getDataRange().getValues();
+//   let spending = {};
+
+//   for (let i = 1; i < transData.length; i++) {
+//     let row = transData[i];
+//     let date = new Date(row[1]); 
+//     let cat = row[3];            
+//     let amt = row[4];            
+
+//     if (date.getMonth() === currentMonth && date.getFullYear() === currentYear) {
+//       // Only count Expenses (negative numbers)
+//       if (amt < 0) {
+//         let absAmt = Math.abs(amt);
+//         if (!spending[cat]) spending[cat] = 0;
+//         spending[cat] += absAmt;
+//       }
+//     }
+//   }
+
+//   // 4. FORMAT DATA FOR FRONTEND
+//   let chartData = [];
+//   for (let [cat, amount] of Object.entries(spending)) {
+//     chartData.push({
+//       label: cat,
+//       value: amount,
+//       limit: limits[cat] || 0 // Include the limit!
+//     });
+//   }
+
+//   return chartData;
+// }
+
+// /**
+//  * Fetches data specifically for the Spending Breakdown bars.
+//  * Source: 'Monthly Budget' Sheet
+//  * Cat: Col B (Index 1), Budget: Col F (Index 5), Actual: Col G (Index 6)
+//  */
+// /**
+//  * Fetches Top 10 categories with ACTUAL spending.
+//  * Filters out Headers (LIVING, EXPENSE) and Income.
+//  */
+// function getDashboardBreakdown() {
+//   const ss = SpreadsheetApp.getActiveSpreadsheet();
+//   let sheet = ss.getSheetByName('Monthly Budget');
+//   if (!sheet) sheet = ss.getSheetByName('Monthly Budget View');
+//   if (!sheet) return [];
+
+//   // 1. Force Recalculation
+//   const now = new Date();
+//   sheet.getRange("H2").setValue(now.getFullYear());
+//   sheet.getRange("H3").setValue(Utilities.formatDate(now, Session.getScriptTimeZone(), "MMMM"));
+//   SpreadsheetApp.flush(); 
+
+//   // 2. Fetch Data
+//   const startRow = 15;
+//   const lastRow = sheet.getLastRow();
+//   if (lastRow < startRow) return [];
+
+//   const data = sheet.getRange(startRow, 1, lastRow - startRow + 1, 8).getValues();
+//   let breakdown = [];
+
+//   // --- CONFIGURATION: ROWS TO IGNORE ---
+//   // Add any other group headers you want to hide here
+//   const blacklist = ["EXPENSE", "LIVING", "INCOME", "TOTALS", "SUMMARY", "NET INCOME"]; 
+
+//   data.forEach(row => {
+//      const cat = String(row[1]).trim();       // Col B: Category
+//      const budget = parseFloat(row[5]) || 0;  // Col F: Budget
+//      const actual = parseFloat(row[6]) || 0;  // Col G: Actual Spend
+
+//      if (!cat) return; // Skip empty rows
+
+//      const catUpper = cat.toUpperCase();
+
+//      // FILTER 1: Check Blacklist (Exact Match)
+//      if (blacklist.includes(catUpper)) return;
+
+//      // FILTER 2: Remove anything containing "INCOME"
+//      if (catUpper.includes("INCOME")) return;
+
+//      // FILTER 3: Only include if there is ACTUAL spending
+//      if (actual > 0.01) {
+//         breakdown.push({
+//            label: cat,
+//            value: actual,
+//            limit: budget
+//         });
+//      }
+//   });
+
+//   // 3. Sort by Highest Spend & Slice Top 10
+//   breakdown.sort((a, b) => b.value - a.value);
+  
+//   return breakdown.slice(0, 10);
+// }
+
+// /**
+//  * Fetches data from the 'Scheduled' sheet (Deposits/Transfers)
+//  * Columns: A:Date, B:Desc, C:Cat, D:Amt, E:Acct, F:Destination
+//  */
+// /**
+//  * Fetches data from 'Scheduled' sheet.
+//  * NOW INCLUDES: rowIndex (for editing/deleting)
+//  */
+// function getScheduledTransactionsData() {
+//   const ss = SpreadsheetApp.getActiveSpreadsheet();
+//   const sheet = ss.getSheetByName("Scheduled");
+//   if (!sheet) return [];
+  
+//   const lastRow = sheet.getLastRow();
+//   if (lastRow < 2) return []; 
+  
+//   // Get all data (Cols A-F)
+//   const data = sheet.getRange(2, 1, lastRow - 1, 6).getValues();
+  
+//   return data.map((row, i) => {
+//     // Format Date for display
+//     let dateStr = "";
+//     let rawDate = row[0];
+//     if (rawDate instanceof Date) {
+//        dateStr = Utilities.formatDate(rawDate, Session.getScriptTimeZone(), "MM/dd/yyyy");
+//     } else {
+//        dateStr = String(rawDate);
+//     }
+
+//     return {
+//       rowIndex: i + 2, // Store actual sheet row number (Data starts at row 2)
+//       date: dateStr,
+//       description: row[1],
+//       category: row[2],
+//       amount: row[3],
+//       account: row[4],
+//       destination: row[5]
+//     };
+//   });
+// }
+
+// /**
+//  * Deletes a specific row from the Scheduled sheet
+//  */
+// function deleteScheduledRow(rowIndex) {
+//    const ss = SpreadsheetApp.getActiveSpreadsheet();
+//    const sheet = ss.getSheetByName("Scheduled");
+//    sheet.deleteRow(rowIndex);
+//    return "SUCCESS";
+// }
+
+// /**
+//  * Updates a specific row in the Scheduled sheet
+//  */
+// function updateScheduledRow(rowIndex, dateStr, desc, cat, amt, acct, dest) {
+//    const ss = SpreadsheetApp.getActiveSpreadsheet();
+//    const sheet = ss.getSheetByName("Scheduled");
+   
+//    // Parse yyyy-mm-dd string to Date Object
+//    const parts = dateStr.split('-'); 
+//    const dateObj = new Date(parts[0], parts[1]-1, parts[2], 12, 0, 0);
+   
+//    sheet.getRange(rowIndex, 1, 1, 6).setValues([[dateObj, desc, cat, amt, acct, dest]]);
+//    return "SUCCESS";
+// }
+
+// // -----------------------------------------------------------------------------
+// // SETTINGS FUNCTIONS (UPDATED)
+// // -----------------------------------------------------------------------------
+
+// function getSettingsData() {
+//   var props = PropertiesService.getUserProperties();
+//   return {
+//     title: props.getProperty("APP_TITLE") || "Moran Budget Dashboard",
+//     currency: props.getProperty("APP_CURRENCY") || "USD",
+//     theme: props.getProperty("APP_THEME") || "dark",
+//     dateFormat: props.getProperty("APP_DATE_FMT") || "MM/DD",
+//     startWeek: props.getProperty("APP_START_WEEK") || "Sunday",
+//     defaultPage: props.getProperty("APP_DEFAULT_PAGE") || "Dashboard",
+//     defaultAccount: props.getProperty("APP_DEFAULT_ACCT") || "",
+//     defaultTransferAccount: props.getProperty("APP_DEFAULT_TRANSFER_ACCT") || "",
+//     lowBalance: parseFloat(props.getProperty("APP_LOW_BAL")) || 0,
+//     showCents: (props.getProperty("APP_SHOW_CENTS") === 'true'),
+//     rollover: (props.getProperty("APP_ROLLOVER") === 'true'),
+//     // NEW: Privacy Mode
+//     privacyMode: (props.getProperty("APP_PRIVACY") === 'true'),
+//     paydayNext: props.getProperty("APP_PAYDAY_NEXT") || "",
+//     paydayFreq: props.getProperty("APP_PAYDAY_FREQ") || "Bi-Weekly",
+//     mobPay: (props.getProperty("APP_MOB_PAY") !== 'false'),
+//     mobGoal: (props.getProperty("APP_MOB_GOAL") !== 'false'),
+//     mobNet: (props.getProperty("APP_MOB_NET") !== 'false'),
+//     mobDebt: (props.getProperty("APP_MOB_DEBT") !== 'false'),
+//     mobBill: (props.getProperty("APP_MOB_BILL") !== 'false')
+//   };
+// }
+
+// function saveAppSettings(settings) {
+//   var props = PropertiesService.getUserProperties();
+//   if (settings.title) props.setProperty("APP_TITLE", String(settings.title));
+//   if (settings.currency) props.setProperty("APP_CURRENCY", String(settings.currency));
+//   if (settings.theme) props.setProperty("APP_THEME", String(settings.theme));
+//   if (settings.dateFormat) props.setProperty("APP_DATE_FMT", String(settings.dateFormat));
+//   if (settings.startWeek) props.setProperty("APP_START_WEEK", String(settings.startWeek));
+//   if (settings.defaultPage) props.setProperty("APP_DEFAULT_PAGE", String(settings.defaultPage));
+//   if (settings.defaultAccount !== undefined) props.setProperty("APP_DEFAULT_ACCT", String(settings.defaultAccount));
+//   if (settings.defaultTransferAccount !== undefined) props.setProperty("APP_DEFAULT_TRANSFER_ACCT", String(settings.defaultTransferAccount));
+//   if (settings.lowBalance !== undefined) props.setProperty("APP_LOW_BAL", String(settings.lowBalance));
+  
+//   props.setProperty("APP_SHOW_CENTS", String(settings.showCents));
+//   props.setProperty("APP_ROLLOVER", String(settings.rollover));
+//   // NEW: Save Privacy Mode
+//   props.setProperty("APP_PRIVACY", String(settings.privacyMode));
+//   if (settings.paydayNext !== undefined) props.setProperty("APP_PAYDAY_NEXT", String(settings.paydayNext));
+//   if (settings.paydayFreq !== undefined) props.setProperty("APP_PAYDAY_FREQ", String(settings.paydayFreq));
+//   if (settings.mobPay !== undefined) props.setProperty("APP_MOB_PAY", String(settings.mobPay));
+//   if (settings.mobGoal !== undefined) props.setProperty("APP_MOB_GOAL", String(settings.mobGoal));
+//   if (settings.mobNet !== undefined) props.setProperty("APP_MOB_NET", String(settings.mobNet));
+//   if (settings.mobDebt !== undefined) props.setProperty("APP_MOB_DEBT", String(settings.mobDebt));
+//   if (settings.mobBill !== undefined) props.setProperty("APP_MOB_BILL", String(settings.mobBill));
+  
+//   return true;
+// }
+
+// function getCurrencySettings() {
+//   var props = PropertiesService.getUserProperties();
+//   var code = props.getProperty("APP_CURRENCY") || "USD";
+//   var symbol = "$";
+//   if (code === "EUR") symbol = "€";
+//   if (code === "GBP") symbol = "£";
+//   return { code: code, symbol: symbol };
+// }
