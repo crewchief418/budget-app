@@ -1,45 +1,729 @@
 <!DOCTYPE html>
-<html>
+<? 
+   // --- UNIVERSAL SETTINGS BLOCK ---
+   var safeSettings = (typeof settings !== 'undefined') ? settings : { 
+      theme: 'dark', title: 'Moran Budget', currency: 'USD', showCents: true, dateFormat: 'MM/DD', lowBalance: 0
+   }; 
+   var curr = (typeof currencySettings !== 'undefined') ? currencySettings : { code: 'USD', symbol: '$' };
+
+   // --- VISIBILITY LOGIC (MOBILE TOGGLES) ---
+   var showDebt = (safeSettings.mobDebt !== false) ? "flex" : "hidden lg:flex";
+   var showBill = (safeSettings.mobBill !== false) ? "flex" : "hidden lg:flex";
+   var showPay  = (safeSettings.mobPay  !== false) ? "flex" : "hidden lg:flex";
+   var showGoal = (safeSettings.mobGoal !== false) ? "flex" : "hidden lg:flex";
+   var showNet  = (safeSettings.mobNet  !== false) ? "flex" : "hidden lg:flex";
+
+   // --- DATA PREP ---
+   var safeAccounts = (typeof accounts !== 'undefined') ? accounts : []; 
+   var safeBalances = (typeof accountBalances !== 'undefined') ? accountBalances : {};
+   var safeRecent = (typeof recentTransactions !== 'undefined') ? recentTransactions : [];
+   var safeChartData = (typeof chartData !== 'undefined') ? chartData : [];
+   var safeBreakdown = (typeof breakdownData !== 'undefined') ? breakdownData : [];
+   var billList = (typeof bills !== 'undefined') ? bills : [];
+   var nw = (typeof netWorthData !== 'undefined') ? netWorthData : { assets: 0, liabilities: 0, netWorth: 0 };
+
+   // --- HELPERS ---
+   function fmtMoney(n) {
+      if (n === null || n === undefined || n === "") return curr.symbol + "0";
+      var num = parseFloat(n);
+      if (isNaN(num)) return n;
+      var decimals = (safeSettings.showCents) ? 2 : 0;
+      return curr.symbol + num.toLocaleString('en-US', {minimumFractionDigits: decimals, maximumFractionDigits: decimals});
+   }
+
+   function fmtK(num) {
+      if (Math.abs(num) > 999) return curr.symbol + (num/1000).toFixed(0) + "k";
+      return curr.symbol + Math.round(num);
+   }
+
+   function fmtDate(d) {
+      if (!d) return "";
+      var dateObj = (d instanceof Date) ? d : new Date(d);
+      if (isNaN(dateObj.getTime())) return d;
+      var m = dateObj.getMonth() + 1;
+      var day = dateObj.getDate();
+      if (safeSettings.dateFormat === 'DD/MM') return day + "/" + m;
+      return m + "/" + day; 
+   }
+
+   function getDaysDiff(dateStr) {
+      var today = new Date(); today.setHours(0,0,0,0);
+      var due = new Date(dateStr); due.setHours(0,0,0,0);
+      return Math.ceil((due - today) / (1000 * 60 * 60 * 24)); 
+   }
+   function getDaysLabel(diff) {
+      if (diff < 0) return Math.abs(diff) + " days ago";
+      if (diff === 0) return "Today";
+      return diff + " days";
+   }
+   function getDaysColor(diff) {
+      if (diff < 0) return "bg-red-100 text-red-700 border-red-200 dark:bg-red-900/80 dark:text-red-200 dark:border-red-700"; 
+      if (diff <= 3) return "bg-orange-100 text-orange-700 border-orange-200 dark:bg-orange-900/80 dark:text-orange-200 dark:border-orange-700";
+      return "bg-gray-100 text-gray-600 border-gray-200 dark:bg-slate-700 dark:text-slate-300 dark:border-slate-600";
+   }
+
+   // --- WIDGET LOGIC ---
+   var maxVal = Math.max(nw.assets, nw.liabilities, Math.abs(nw.netWorth)) || 1;
+   var pctAsset = Math.max(5, Math.round((nw.assets / maxVal) * 100));
+   var pctLiab = Math.max(5, Math.round((nw.liabilities / maxVal) * 100));
+   var pctNet = Math.max(5, Math.round((Math.abs(nw.netWorth) / maxVal) * 100));
+   var nwColor = (nw.netWorth >= 0) ? "bg-emerald-500" : "bg-red-500";
+   var nwTextColor = (nw.netWorth >= 0) ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400";
+
+   // DEBT WIDGET HTML GENERATION
+   var debtWidgetHtml = ""; 
+   try {
+      var debtData = null;
+      if (typeof getDebtFocus === 'function') debtData = getDebtFocus();
+      if (debtData) {
+         var debtAmt = fmtMoney(debtData.amount);
+         var debtBal = fmtMoney(debtData.balance);
+
+         debtWidgetHtml = 
+           '<div onclick="openDebtPage()" class="group pl-6 border-l border-gray-300 dark:border-slate-700 py-4 lg:py-1 items-center h-auto lg:h-24 cursor-pointer select-none transition-all duration-200 hover:bg-gray-50 dark:hover:bg-slate-800/50 rounded-r-xl active:scale-95 active:bg-gray-100 dark:active:bg-slate-800 ' + showDebt + '">' +
+             '<div class="flex flex-col justify-center h-full">' +
+                '<div class="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold uppercase tracking-wider flex items-center gap-1 mb-0.5 group-hover:text-emerald-500 dark:group-hover:text-emerald-300 transition">' +
+                    '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-4-8c0-2.21 1.79-4 4-4s4 1.79 4 4-1.79 4-4 4-4-1.79-4-4z"/></svg>' +
+                    ' Debt Priority' +
+                '</div>' +
+                '<div class="flex items-center gap-3">' +
+                    '<span class="text-lg font-bold text-gray-900 dark:text-white truncate max-w-[140px] group-hover:text-blue-600 dark:group-hover:text-blue-100 transition">' + debtData.name + '</span>' +
+                    '<div class="flex flex-col items-end leading-tight">' +
+                       '<span class="text-[10px] text-gray-500 dark:text-slate-400 group-hover:text-gray-700 dark:group-hover:text-slate-300 transition">Target: <span class="text-gray-900 dark:text-white font-mono font-bold privacy-blur">' + debtAmt + '</span></span>' +
+                       '<span class="text-[10px] text-gray-500 dark:text-slate-500 group-hover:text-gray-700 dark:group-hover:text-slate-400 transition">Bal: <span class="text-red-500 dark:text-red-300 font-mono font-bold group-hover:text-red-600 dark:group-hover:text-red-200 transition privacy-blur">' + debtBal + '</span></span>' +
+                    '</div>' +
+                '</div>' +
+             '</div>' +
+             '<div class="flex flex-col justify-center h-full pl-3">' +
+                '<div class="p-1.5 rounded-full text-gray-400 dark:text-slate-600 group-hover:text-gray-600 dark:group-hover:text-white group-hover:bg-gray-100 dark:group-hover:bg-slate-700 transition-colors">' +
+                    '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor">' +
+                      '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />' +
+                    '</svg>' +
+                '</div>' +
+             '</div>' +
+           '</div>';
+      }
+   } catch(e) { debtWidgetHtml = ""; }
+
+   // SAVINGS GOAL WIDGET HTML GENERATION (UPDATED ALIGNMENT)
+   var goalWidgetHtml = "";
+   try {
+      var goalData = null;
+      if (typeof getGoalsData === 'function') {
+         var allGoals = getGoalsData();
+         if (allGoals && allGoals.length > 0) {
+            goalData = allGoals.find(function(g) { return g.isPrimary === true; });
+            if (!goalData) goalData = allGoals[0]; 
+         }
+      }
+      
+      if (goalData) {
+         var gPercent = Math.min(100, Math.max(0, (goalData.saved / goalData.target) * 100)).toFixed(0);
+         
+         goalWidgetHtml = 
+           '<div onclick="openGoalsPage()" class="group pl-6 border-l border-gray-300 dark:border-slate-700 py-4 lg:py-1 items-center h-auto lg:h-24 cursor-pointer select-none transition-all duration-200 hover:bg-gray-50 dark:hover:bg-slate-800/50 rounded-r-xl active:scale-95 active:bg-gray-100 dark:active:bg-slate-800 ' + showGoal + '">' +
+             // Content Side - FIXED ALIGNMENT HERE
+             '<div class="flex flex-col justify-center h-full min-w-[110px] items-start lg:items-center">' +
+                '<div class="text-[10px] text-amber-600 dark:text-amber-400 font-bold uppercase tracking-wider mb-1 flex items-center gap-1">' +
+                    '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 256 256" fill="currentColor"><path d="M232,128A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Zm-48,0a40,40,0,1,0-40,40A40,40,0,0,0,168,128Zm-16,0a24,24,0,1,0-24,24A24,24,0,0,0,152,128Z"></path></svg> Goal' +
+                '</div>' +
+                '<div class="text-sm font-bold text-gray-900 dark:text-white truncate max-w-[100px] mb-1">' + goalData.name + '</div>' +
+                '<div class="w-full bg-gray-200 dark:bg-slate-700 rounded-full h-1.5 overflow-hidden">' +
+                   '<div class="bg-amber-500 h-full rounded-full transition-all duration-500" style="width: ' + gPercent + '%"></div>' +
+                '</div>' +
+                '<div class="text-[9px] text-gray-500 dark:text-slate-400 font-bold mt-1 text-right w-full">' + gPercent + '%</div>' +
+             '</div>' +
+             // Arrow Side
+             '<div class="flex flex-col justify-center h-full pl-3">' +
+                '<div class="p-1.5 rounded-full text-gray-400 dark:text-slate-600 group-hover:text-gray-600 dark:group-hover:text-white group-hover:bg-gray-100 dark:group-hover:bg-slate-700 transition-colors">' +
+                    '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor">' +
+                      '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />' +
+                    '</svg>' +
+                '</div>' +
+             '</div>' +
+           '</div>';
+      }
+   } catch(e) { goalWidgetHtml = ""; }
+?>
+
+<html class="<?= (safeSettings.theme === 'dark') ? 'dark' : '' ?> <?= (safeSettings.privacyMode) ? 'privacy-active' : '' ?>">
 <head>
-	<title>Moran Budget App</title>
-	<meta charset="utf-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1">
+  <base target="_top">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title><?= safeSettings.title ?></title>
+  
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+  
+  <script>
+    tailwind.config = { darkMode: 'class', theme: { extend: {} } }
+    
+    // Client-Side Globals
+    window.serverChartData = <?!= JSON.stringify(safeChartData) ?>;
+    window.currencySettings = <?!= JSON.stringify(curr) ?>;
+    window.appSettings = <?!= JSON.stringify(safeSettings) ?>;
+    window.appTheme = "<?= safeSettings.theme ?>";
+  </script>
 
-	<link rel="icon" type="image/png" href="icon.png">
-	<link rel="apple-touch-icon" href="icon.png">
-	<link rel="manifest" href="manifest.json">
+  <style>
+    #mobile-menu { transition: transform 0.3s ease-in-out; transform: translateX(100%); }
+    #mobile-menu.open { transform: translateX(0); }
+    .backdrop { background: rgba(0,0,0,0.5); opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+    .backdrop.open { opacity: 1; pointer-events: auto; }
+    .bar-fill { width: 0%; transition: width 1s ease-in-out; }
+    .v-bar { height: 0%; transition: height 1s ease-out; }
+    .bill-row-grid { display: grid; grid-template-columns: 50px 80px 1fr auto; gap: 10px; align-items: center; }
+    
+    /* Privacy Blur */
+    .privacy-active .privacy-blur { filter: blur(6px); transition: filter 0.2s; cursor: default; }
+    .privacy-active .privacy-blur:hover { filter: blur(0); }
 
-	<style>
-		body { font-family: sans-serif; text-align: center; padding-top: 40px; background-color: #f4f4f4; }
-		.loader { margin-bottom: 20px; font-size: 18px; color: #555; }
-		.btn {
-			display: inline-block; padding: 15px 30px;
-			background-color: #007bff; color: white;
-			text-decoration: none; border-radius: 8px; font-weight: bold;
-		}
-	</style>
+    /* Scrollbar */
+    .custom-scrollbar::-webkit-scrollbar { width: 5px; }
+    .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+    .custom-scrollbar::-webkit-scrollbar-thumb { background-color: #cbd5e1; border-radius: 20px; }
+    .dark .custom-scrollbar::-webkit-scrollbar-thumb { background-color: #475569; }
+  </style>
 </head>
-<body>
 
-	<div class="loader">
-		<img src="icon.png" style="width: 64px; height: 64px; border-radius: 12px; margine-bottom: 10px;"></br>
-		Launching Budget App...
-	</div>
+<body class="bg-gray-50 text-gray-800 dark:bg-slate-950 dark:text-slate-200 min-h-screen flex flex-col transition-colors duration-300">
 
-	<a id="sheetLink" class="btn" href="#">Click here if not redirected</a>
+  <header class="bg-white text-gray-900 dark:bg-slate-900 dark:text-white pt-8 pb-24 px-6 rounded-b-[2.5rem] shadow-lg relative z-0 border-b border-gray-200 dark:border-slate-800 transition-colors duration-300">
+    <div class="flex justify-between items-center mb-6">
+      <h2 class="text-2xl font-bold uppercase tracking-wider"><?= safeSettings.title ?></h2>
+      <button onclick="toggleMenu()" class="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-slate-700 transition border border-gray-200 dark:border-slate-700">
+        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+      </button>
+    </div>
 
-	<script>
-		// PASTE YOUR GOOGLE SHEET LINK INSIDE THE QUOTES BELOW
-		var destination = "https://script.google.com/macros/s/AKfycbwX83qOeXivnfCVe8se7liL6TxOlcnDw6Mq-cF7k3EllvrugJt_9xY4aKP4UF40lsdU/exec";
+    <div class="flex flex-wrap items-center justify-between gap-6 mt-2">
+      
+      <div class="flex flex-wrap items-center gap-8 self-center">
+        <div onclick="openAccountsPage()" class="group pl-6 border-l border-gray-300 dark:border-slate-700 py-4 lg:py-1 flex items-center h-auto lg:h-24 cursor-pointer select-none transition-all duration-200 hover:bg-gray-50 dark:hover:bg-slate-800/50 rounded-r-xl active:scale-95">
+           <div class="flex flex-col justify-center h-full">
+             <div class="text-[10px] text-blue-600 dark:text-blue-400 font-bold uppercase tracking-wider flex items-center gap-1 mb-1.5">
+                 <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M21 18v1c0 1.1-.9 2-2 2H5c-1.11 0-2-.9-2-2V5c0-1.1.89-2 2-2h14c1.1 0 2 .9 2 2v1h-9c-1.11 0-2 .9-2 2v8c0 1.1.89 2 2 2h9zm-9-2h10V8H12v8zm4-2.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/></svg>
+                 Accounts
+             </div>
+             <div class="flex flex-col gap-1">
+                 <? for (var i = 0; i < safeAccounts.length; i++) { 
+                      var accName = safeAccounts[i];
+                      var rawBal = safeBalances[accName] || "$0.00";
+                      var cleanBal = parseFloat(rawBal.replace(/[^0-9.-]+/g,""));
+                      var displayBal = fmtMoney(cleanBal);
+                      var displayName = accName.split(' - ')[0].trim();
+                      
+                      // Low Balance Logic
+                      var balColor = "text-gray-800 dark:text-white";
+                      if (cleanBal < safeSettings.lowBalance) {
+                          balColor = "text-red-600 dark:text-red-400 font-bold";
+                      }
+                  ?>
+                    <div class="flex justify-between items-baseline gap-4">
+                      <span class="text-xs text-gray-500 dark:text-slate-400"><?= displayName ?></span>
+                      <span class="text-sm font-bold font-mono <?= balColor ?> privacy-blur"><?= displayBal ?></span>
+                    </div>
+                  <? } ?>
+             </div>
+           </div>
+           <div class="flex flex-col justify-center h-full pl-3">
+              <div class="p-1.5 rounded-full text-gray-400 dark:text-slate-600 group-hover:text-blue-600 dark:group-hover:text-white transition-colors">
+                 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
+              </div>
+           </div>
+        </div>
+        
+        <?!= debtWidgetHtml ?>
+      </div>
 
-		document.getElementById("sheetLink").href = destination;
+      <? if (billList.length > 0) { 
+           var billsLeft = billList.slice(0, 3);
+           var billsRight = billList.slice(3, 6); 
+      ?>
+      <div onclick="openRecurringPage()" class="group w-full lg:w-auto mt-6 lg:mt-0 lg:px-6 lg:border-l border-gray-300 dark:border-slate-700 cursor-pointer select-none transition-all duration-200 hover:bg-gray-50 dark:hover:bg-slate-800/50 rounded-r-xl active:scale-95 py-4 lg:py-2 flex items-center h-auto lg:h-24 <?= showBill ?>">
+        <div class="flex items-center justify-between h-full w-full">
+          <div class="flex-grow">
+            <div class="text-[10px] text-orange-600 dark:text-orange-400 font-bold uppercase tracking-wider mb-2 flex items-center gap-1">
+              <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" fill="currentColor" viewBox="0 0 24 24"><path d="M11.587 1.019a.75.75 0 01.826 0l10.5 8a.75.75 0 01-.413 1.356H2.5a.75.75 0 01-.413-1.356l10.5-8zM2.5 12a.75.75 0 01.75-.75h17.5a.75.75 0 010 1.5H3.25a.75.75 0 01-.75-.75zm3 5a.75.75 0 01.75-.75h11.5a.75.75 0 010 1.5H6.25a.75.75 0 01-.75-.75z"/></svg>
+              Upcoming Bills
+            </div>
+            <div class="flex flex-col lg:flex-row gap-4 lg:gap-8">
+              <div class="flex flex-col w-full lg:w-1/2 gap-1.5">
+                 <? for (var b=0; b < billsLeft.length; b++) { 
+                      var bill = billsLeft[b];
+                      var dStr = fmtDate(bill.date);
+                      var amtStr = fmtMoney(bill.amount);
+                      var daysDiff = getDaysDiff(bill.date);
+                      var daysTxt = getDaysLabel(daysDiff);
+                      var daysColor = getDaysColor(daysDiff);
+                  ?>
+                    <div class="bill-row-grid text-[11px] leading-tight border-b border-gray-100 dark:border-slate-800 pb-1 last:border-0">
+                        <span class="text-gray-400 dark:text-slate-500 font-mono"><?= dStr ?></span>
+                        <span class="<?= daysColor ?> rounded px-1.5 py-0.5 text-center font-medium shadow-sm border"><?= daysTxt ?></span>
+                        <span class="text-gray-700 dark:text-slate-200 font-semibold truncate"><?= bill.desc ?></span>
+                        <span class="text-gray-900 dark:text-white font-bold text-right privacy-blur"><?= amtStr ?></span>
+                    </div>
+                 <? } ?>
+              </div>
+              <? if (billsRight.length > 0) { ?>
+              <div class="flex flex-col w-full lg:w-1/2 gap-1.5 pt-2 border-t border-gray-100 dark:border-slate-800 lg:pt-0 lg:border-t-0 lg:border-l border-gray-200 dark:lg:border-slate-700 lg:pl-6">
+                 <? for (var b=0; b < billsRight.length; b++) { 
+                      var bill = billsRight[b];
+                      var dStr = fmtDate(bill.date);
+                      var amtStr = fmtMoney(bill.amount);
+                      var daysDiff = getDaysDiff(bill.date);
+                      var daysTxt = getDaysLabel(daysDiff);
+                      var daysColor = getDaysColor(daysDiff);
+                  ?>
+                    <div class="bill-row-grid text-[11px] leading-tight border-b border-gray-100 dark:border-slate-800 pb-1 last:border-0">
+                        <span class="text-gray-400 dark:text-slate-500 font-mono"><?= dStr ?></span>
+                        <span class="<?= daysColor ?> rounded px-1.5 py-0.5 text-center font-medium shadow-sm border"><?= daysTxt ?></span>
+                        <span class="text-gray-700 dark:text-slate-200 font-semibold truncate"><?= bill.desc ?></span>
+                        <span class="text-gray-900 dark:text-white font-bold text-right privacy-blur"><?= amtStr ?></span>
+                    </div>
+                 <? } ?>
+              </div>
+              <? } ?>
+            </div>
+          </div>
+          <div class="flex flex-col justify-center h-full pl-4">
+            <div class="p-1.5 rounded-full text-gray-400 dark:text-slate-600 group-hover:text-blue-600 dark:group-hover:text-white transition-colors">
+              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
+            </div>
+          </div>
+        </div>
+      </div>
+      <? } ?>
 
-		// This waits 2.5 seconds before moving to the sheet
-		// This gives Chrome time to recognize the icon
-		setTimeout(function(){
-			window.location.href = destination;
-		}, 2500);
-	</script>
+      <div class="flex flex-col lg:flex-row items-start lg:items-center gap-6 lg:gap-8 w-full lg:w-auto lg:ml-auto mt-6 lg:mt-0">
+      
+        <? 
+           var pdDate = safeSettings.paydayNext;
+           var pdFreq = safeSettings.paydayFreq || "Bi-Weekly";
+           var pdDiff = -1;
+           var pdLabel = "Not Set";
+           
+           if (pdDate) {
+              var today = new Date(); today.setHours(0,0,0,0);
+              var nextPay = new Date(pdDate); nextPay.setHours(0,0,0,0);
+              var parts = pdDate.split("-");
+              if (parts.length === 3) nextPay = new Date(parts[0], parts[1]-1, parts[2]);
+
+              while (nextPay < today) {
+                 if (pdFreq === "Weekly") nextPay.setDate(nextPay.getDate() + 7);
+                 else if (pdFreq === "Bi-Weekly") nextPay.setDate(nextPay.getDate() + 14);
+                 else if (pdFreq === "Monthly") nextPay.setMonth(nextPay.getMonth() + 1);
+              }
+              pdDiff = Math.ceil((nextPay - today) / (1000 * 60 * 60 * 24));
+              if (pdDiff === 0) pdLabel = "TODAY";
+              else if (pdDiff === 1) pdLabel = "Tomorrow";
+              else pdLabel = pdDiff + " Days";
+           }
+        ?>
+        <? if (pdDate) { ?>
+        <div class="group items-center h-auto lg:h-24 lg:pl-6 lg:border-l border-gray-300 dark:border-slate-700 cursor-default select-none transition-all duration-200 py-4 lg:py-0 <?= showPay ?>">
+           <div class="flex flex-col items-start lg:items-center justify-center h-full min-w-[100px]">
+              <div class="text-[10px] text-purple-600 dark:text-purple-400 font-bold uppercase tracking-wider mb-1 flex items-center gap-1">
+                 <i class="ph ph-money text-lg"></i> Payday
+              </div>
+              <div class="text-2xl font-bold text-gray-900 dark:text-white leading-none mb-1">
+                 <?= pdLabel ?>
+              </div>
+              <? if (pdDiff > 0) { ?>
+                 <div class="w-full bg-gray-200 dark:bg-slate-700 rounded-full h-1.5 mt-1 overflow-hidden">
+                    <? var progress = Math.max(0, Math.min(100, 100 - (pdDiff * 5))); ?>
+                    <div class="bg-purple-500 h-full rounded-full transition-all duration-500" style="width: <?= progress ?>%"></div>
+                 </div>
+              <? } else { ?>
+                 <div class="text-[10px] text-emerald-500 font-bold animate-pulse">Check Account!</div>
+              <? } ?>
+           </div>
+        </div>
+        <? } ?>
+
+        <?!= goalWidgetHtml ?>
+
+        <div onclick="openInsightsPage()" class="group items-center gap-2 lg:gap-4 lg:pl-6 lg:border-l border-gray-300 dark:border-slate-700 h-auto lg:h-24 cursor-pointer select-none transition-all duration-200 hover:bg-gray-50 dark:hover:bg-slate-800/50 rounded-r-xl active:scale-95 py-4 lg:py-0 <?= showNet ?>">
+           <div class="flex items-end gap-3 lg:gap-4 h-full pb-2">
+               <div class="flex flex-col items-center justify-end h-full w-8">
+                  <div class="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 mb-1 privacy-blur"><?= fmtK(nw.assets) ?></div>
+                  <div class="w-full bg-emerald-500 rounded-t-sm v-bar relative opacity-90 group-hover:opacity-100 transition" style="height: 0%" data-height="<?= pctAsset ?>%"></div>
+                  <div class="text-[10px] text-gray-400 dark:text-slate-500 font-bold mt-1 tracking-wider">AST</div>
+               </div>
+               <div class="flex flex-col items-center justify-end h-full w-8">
+                  <div class="text-[10px] font-bold text-red-600 dark:text-red-400 mb-1 privacy-blur"><?= fmtK(nw.liabilities) ?></div>
+                  <div class="w-full bg-red-500 rounded-t-sm v-bar relative opacity-90 group-hover:opacity-100 transition" style="height: 0%" data-height="<?= pctLiab ?>%"></div>
+                  <div class="text-[10px] text-gray-400 dark:text-slate-500 font-bold mt-1 tracking-wider">LIA</div>
+               </div>
+               <div class="flex flex-col items-center justify-end h-full w-8">
+                  <div class="text-[10px] font-bold <?= nwTextColor ?> mb-1 privacy-blur"><?= fmtK(nw.netWorth) ?></div>
+                  <div class="w-full <?= nwColor ?> rounded-t-sm v-bar relative opacity-90 group-hover:opacity-100 transition" style="height: 0%" data-height="<?= pctNet ?>%"></div>
+                  <div class="text-[10px] text-gray-400 dark:text-slate-500 font-bold mt-1 tracking-wider">NET</div>
+               </div>
+           </div>
+           <div class="flex flex-col justify-center h-full pl-1">
+              <div class="p-1.5 rounded-full text-gray-400 dark:text-slate-600 group-hover:text-blue-600 dark:group-hover:text-white transition-colors">
+                 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
+              </div>
+           </div>
+        </div>
+
+      </div> </div>
+  </header>
+
+  <main class="flex-grow px-4 -mt-12 relative z-10 pb-24 space-y-6">
+    <div class="flex flex-col lg:flex-row gap-6">
+      
+      <div class="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-lg border border-gray-100 dark:border-slate-700/50 w-full lg:w-1/2 transition-colors duration-300">
+        <div onclick="openBudgetPage()" class="flex justify-between items-center mb-6 border-b border-gray-100 dark:border-slate-700 pb-3 cursor-pointer group active:opacity-60 transition-all">
+          <h3 class="font-bold text-gray-900 dark:text-white group-hover:text-blue-500 dark:group-hover:text-blue-400 transition flex items-center gap-2">
+              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" class="text-purple-500 dark:text-purple-400"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z" /></svg>
+              Spending Breakdown
+          </h3>
+          <div class="flex items-center gap-1 text-xs font-bold text-blue-500 dark:text-blue-400">
+              <span>View Monthly Budget</span>
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-3 h-3"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" /></svg>
+          </div>
+        </div>
+        <div class="space-y-5 min-h-[150px]">
+          <? 
+             var colors = ['bg-blue-500', 'bg-purple-500', 'bg-emerald-500', 'bg-orange-500', 'bg-pink-500'];
+             if (safeBreakdown.length === 0) { 
+          ?>
+             <p class="text-gray-400 dark:text-slate-500 italic text-sm text-center py-4">No spending data available.</p>
+          <? } else {
+               safeBreakdown.sort(function(a, b) { return b.value - a.value; });
+               for (var j = 0; j < safeBreakdown.length; j++) {
+                 var item = safeBreakdown[j]; 
+                 var colorClass = colors[j % colors.length];
+                 var displayAmt = fmtMoney(item.value);
+                 var limit = item.limit || 0;
+                 var pctText = "";
+                 var barWidth = 0;
+                 var textColor = "text-gray-400 dark:text-slate-400"; 
+
+                 if (limit > 0) {
+                    var pct = Math.round((item.value / limit) * 100);
+                    pctText = "(" + pct + "%)";
+                    barWidth = Math.min(pct, 100); 
+                    if (pct > 100) textColor = "text-red-500 dark:text-red-400 font-bold";
+                 } else {
+                    pctText = "(Unplanned)";
+                    barWidth = 100; 
+                    colorClass = "bg-gray-400 dark:bg-slate-500"; 
+                 }
+          ?>
+            <div>
+              <div class="flex justify-between text-xs font-semibold mb-1.5 text-gray-700 dark:text-slate-300">
+                <span><?= item.label ?></span>
+                <span>
+                   <span class="privacy-blur"><?= displayAmt ?></span>
+                   <span class="<?= textColor ?> font-normal ml-1"><?= pctText ?></span>
+                </span>
+              </div>
+              <div class="w-full bg-gray-100 dark:bg-slate-700 rounded-full h-2.5 overflow-hidden">
+                <div class="<?= colorClass ?> h-2.5 rounded-full bar-fill" style="width: 0%" data-width="<?= barWidth ?>%"></div>
+              </div>
+            </div>
+          <? }} ?>
+        </div>
+      </div>
+
+      <div class="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-lg border border-gray-100 dark:border-slate-700/50 w-full lg:w-1/2 flex flex-col items-center transition-colors duration-300">
+        <div onclick="openSpendingTrendsPage()" class="w-full flex justify-between items-center mb-6 border-b border-gray-100 dark:border-slate-700 pb-3 cursor-pointer group active:opacity-60 transition-all">
+          <h3 class="font-bold text-gray-900 dark:text-white group-hover:text-blue-500 dark:group-hover:text-blue-400 transition flex items-center gap-2">
+              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" class="text-emerald-500 dark:text-emerald-400"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.488 9H15V3.512A9.025 9.025 0 0120.488 9z" /></svg>
+              Distribution
+          </h3>
+          <div class="flex items-center gap-1 text-xs font-bold text-blue-500 dark:text-blue-400">
+              <span>View Spending Trends</span>
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-3 h-3"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" /></svg>
+          </div>
+        </div>
+        <div class="relative w-full h-64 flex items-center justify-center">
+          <canvas id="budgetPieChart"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div class="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-lg border border-gray-100 dark:border-slate-700/50 transition-colors duration-300">
+      <h3 onclick="openAccountModal()" class="mb-4 flex items-center justify-between border-b border-gray-100 dark:border-slate-700 pb-3 cursor-pointer transition select-none group">
+        <div class="flex items-center gap-2 font-bold text-gray-900 dark:text-white group-hover:text-blue-500 dark:group-hover:text-blue-400 transition">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" class="text-blue-500 dark:text-blue-400"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+            Recent Activity
+        </div>
+        <div class="flex items-center gap-1 text-xs font-bold text-blue-500 dark:text-blue-400">
+            <span>See Last 30</span>
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-3 h-3"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" /></svg>
+        </div>
+      </h3>
+      <ul class="divide-y divide-gray-100 dark:divide-slate-700">
+        <? if (safeRecent.length === 0) { ?>
+           <li class="py-6 text-center text-gray-400 dark:text-slate-500 text-sm">No recent transactions found.</li>
+        <? } else {
+             for (var k = 0; k < safeRecent.length; k++) {
+               var tx = safeRecent[k];
+               var amtColor = tx.isExpense ? "text-gray-800 dark:text-slate-200" : "text-emerald-600 dark:text-emerald-400";
+               var txAmount = fmtMoney(tx.amount.replace('$','')); // Clean and format
+        ?>
+          <li class="py-4 flex justify-between items-center group hover:bg-gray-50 dark:hover:bg-slate-700/50 transition rounded-lg px-2">
+            <div class="flex items-center gap-4">
+              <div class="w-10 h-10 rounded-full bg-gray-100 dark:bg-slate-700 flex items-center justify-center text-gray-500 dark:text-slate-300 text-xs font-bold shadow-sm">
+                <?= fmtDate(tx.date) ?>
+              </div>
+              <div class="overflow-hidden">
+                <p class="text-sm font-bold text-gray-800 dark:text-slate-200 truncate w-40"><?= tx.desc ?></p>
+                <div class="flex items-center gap-2 mt-0.5">
+                  <span class="text-[10px] bg-gray-100 dark:bg-slate-900 px-2 py-0.5 rounded text-gray-500 dark:text-slate-400 font-medium"><?= tx.account ?></span>
+                  <span class="text-xs text-gray-400 dark:text-slate-500 truncate"><?= tx.category ?></span>
+                </div>
+              </div>
+            </div>
+            <span class="text-base font-bold font-mono <?= amtColor ?> privacy-blur"><?= txAmount ?></span>
+          </li>
+        <? }} ?>
+      </ul>
+    </div>
+  </main>
+
+  <div class="fixed bottom-6 right-6 z-30">
+    <a id="fab-add" href="#" class="flex items-center justify-center w-16 h-16 bg-blue-600 text-white rounded-full shadow-xl shadow-blue-900/50 hover:bg-blue-500 active:scale-95 transition transform border border-blue-500">
+      <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+    </a>
+  </div>
+
+  <div id="menu-backdrop" class="backdrop fixed inset-0 z-40" onclick="toggleMenu()"></div>
+  
+  <div id="mobile-menu" class="fixed top-0 right-0 h-full w-80 bg-white dark:bg-slate-900 shadow-2xl z-50 p-6 rounded-l-3xl flex flex-col border-l border-gray-200 dark:border-slate-800 transition-colors duration-300">
+    <div class="flex justify-between items-center mb-8 border-b border-gray-100 dark:border-slate-800 pb-4">
+       <span class="text-lg font-bold text-gray-900 dark:text-white">Menu</span>
+       <button onclick="toggleMenu()" class="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-slate-800 transition text-gray-500 dark:text-slate-400">
+         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+       </button>
+    </div>
+    
+    <div class="flex flex-col gap-3 flex-grow overflow-y-auto content-start pr-2 custom-scrollbar">
+
+      <div class="flex items-center gap-4 my-1"><hr class="flex-grow border-t border-gray-200 dark:border-slate-800"><span class="text-[10px] uppercase font-bold text-gray-400 dark:text-slate-500 tracking-wider">View</span><hr class="flex-grow border-t border-gray-200 dark:border-slate-800"></div>
+      
+      <a id="link-trends" href="#" class="flex items-center gap-4 p-3 bg-blue-50 dark:bg-blue-900/20 border border-blue-100 dark:border-blue-800/50 rounded-2xl text-blue-600 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/40 transition">
+        <div class="bg-white dark:bg-slate-800 p-2 rounded-xl shadow-sm"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z" /></svg></div><span class="font-bold text-sm">Weekly Trends</span>
+      </a>
+      <a id="link-analysis" href="#" class="flex items-center gap-4 p-3 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-100 dark:border-emerald-800/50 rounded-2xl text-emerald-600 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition">
+        <div class="bg-white dark:bg-slate-800 p-2 rounded-xl shadow-sm"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg></div><span class="font-bold text-sm">Weekly Analysis</span>
+      </a>
+      <a id="link-calendar" href="#" class="flex items-center gap-4 p-3 bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-100 dark:border-indigo-800/50 rounded-2xl text-indigo-600 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition">
+        <div class="bg-white dark:bg-slate-800 p-2 rounded-xl shadow-sm"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg></div><span class="font-bold text-sm">Budget Calendar</span>
+      </a>
+      
+      <a id="link-goals" href="#" class="flex items-center gap-4 p-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-100 dark:border-amber-800/50 rounded-2xl text-amber-600 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/40 transition">
+        <div class="bg-white dark:bg-slate-800 p-2 rounded-xl shadow-sm">
+           <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" /> 
+           </svg>
+        </div>
+        <span class="font-bold text-sm">Savings Goals</span>
+      </a>
+      <a id="link-scheduled-trans" href="#" class="flex items-center gap-4 p-3 bg-purple-50 dark:bg-purple-900/20 border border-purple-100 dark:border-purple-800/50 rounded-2xl text-purple-600 dark:text-purple-300 hover:bg-purple-100 dark:hover:bg-purple-900/40 transition">
+        <div class="bg-white dark:bg-slate-800 p-2 rounded-xl shadow-sm"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" /></svg></div><span class="font-bold text-sm">Scheduled</span>
+      </a>
+      
+      <div class="flex items-center gap-4 my-1"><hr class="flex-grow border-t border-gray-200 dark:border-slate-800"><span class="text-[10px] uppercase font-bold text-gray-400 dark:text-slate-500 tracking-wider">Manage</span><hr class="flex-grow border-t border-gray-200 dark:border-slate-800"></div>
+
+      <a id="link-autocat" href="#" class="flex items-center gap-4 p-3 bg-cyan-50 dark:bg-cyan-900/20 border border-cyan-100 dark:border-cyan-800/50 rounded-2xl text-cyan-600 dark:text-cyan-300 hover:bg-cyan-100 dark:hover:bg-cyan-900/40 transition">
+        <div class="bg-white dark:bg-slate-800 p-2 rounded-xl shadow-sm"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg></div><span class="font-bold text-sm">AutoCat Rules</span>
+      </a>
+      <a id="link-cats" href="#" class="flex items-center gap-4 p-3 bg-pink-50 dark:bg-pink-900/20 border border-pink-100 dark:border-pink-800/50 rounded-2xl text-pink-600 dark:text-pink-300 hover:bg-pink-100 dark:hover:bg-pink-900/40 transition">
+        <div class="bg-white dark:bg-slate-800 p-2 rounded-xl shadow-sm"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" /></svg></div><span class="font-bold text-sm">Categories</span>
+      </a>
+      <a id="link-recurring" href="#" class="flex items-center gap-4 p-3 bg-orange-50 dark:bg-orange-900/20 border border-orange-100 dark:border-orange-800/50 rounded-2xl text-orange-600 dark:text-orange-300 hover:bg-orange-100 dark:hover:bg-orange-900/40 transition">
+        <div class="bg-white dark:bg-slate-800 p-2 rounded-xl shadow-sm"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg></div><span class="font-bold text-sm">Recurring Bills</span>
+      </a>
+      <a id="link-add-account" href="#" class="flex items-center gap-4 p-3 bg-teal-50 dark:bg-teal-900/20 border border-teal-100 dark:border-teal-800/50 rounded-2xl text-teal-600 dark:text-teal-300 hover:bg-teal-100 dark:hover:bg-teal-900/40 transition">
+        <div class="bg-white dark:bg-slate-800 p-2 rounded-xl shadow-sm"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 14v3m4-3v3m4-3v3M3 21h18M3 10h18M3 7l9-4 9 4M4 10h16v11H4V10z" /></svg></div><span class="font-bold text-sm">Add Account</span>
+      </a>
+      <a id="link-update-balance" href="#" class="flex items-center gap-4 p-3 bg-violet-50 dark:bg-violet-900/20 border border-violet-100 dark:border-violet-800/50 rounded-2xl text-violet-600 dark:text-violet-300 hover:bg-violet-100 dark:hover:bg-violet-900/40 transition">
+        <div class="bg-white dark:bg-slate-800 p-2 rounded-xl shadow-sm"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" /></svg></div><span class="font-bold text-sm">Update Balance</span>
+      </a>
+
+      <div class="flex items-center gap-4 my-1"><hr class="flex-grow border-t border-gray-200 dark:border-slate-800"><span class="text-[10px] uppercase font-bold text-gray-400 dark:text-slate-500 tracking-wider">Settings</span><hr class="flex-grow border-t border-gray-200 dark:border-slate-800"></div>
+
+      <a id="link-settings" href="#" class="flex items-center gap-4 p-3 bg-gray-100 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-2xl text-gray-700 dark:text-slate-300 hover:bg-gray-200 dark:hover:bg-slate-700 transition shadow-sm mb-2">
+        <div class="bg-white dark:bg-slate-900 p-2 rounded-xl shadow-sm border border-gray-200 dark:border-slate-800 text-slate-500">
+           <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+        </div>
+        <span class="font-bold text-sm">Settings</span>
+      </a>
+
+    </div>
+    <div class="mt-auto text-center text-xs text-gray-400 dark:text-slate-500 py-4 border-t border-gray-100 dark:border-slate-800"><?= safeSettings.title ?> <?= appVersion ?></div>
+  </div>
+
+  <script>
+    function toggleMenu() { document.getElementById('mobile-menu').classList.toggle('open'); document.getElementById('menu-backdrop').classList.toggle('open'); }
+    function openDebtPage() { google.script.run.withSuccessHandler(function(url) { window.top.location.href = url + "?page=DebtDetails"; }).getAppUrl(); }
+    function openBudgetPage() { google.script.run.withSuccessHandler(function(url) { window.top.location.href = url + "?page=MonthlyBudget"; }).getAppUrl(); }
+    function openInsightsPage() { google.script.run.withSuccessHandler(function(url) { window.top.location.href = url + "?page=Insights"; }).getAppUrl(); }
+    function openSpendingTrendsPage() { google.script.run.withSuccessHandler(function(url) { window.top.location.href = url + "?page=SpendingTrends"; }).getAppUrl(); }
+    function openAccountsPage() { google.script.run.withSuccessHandler(function(url) { window.top.location.href = url + "?page=AccountDetails"; }).getAppUrl(); }
+    function openAccountModal() { google.script.run.withSuccessHandler(function(url) { window.top.location.href = url + "?page=Transaction History"; }).getAppUrl(); }
+    function openRecurringPage() { google.script.run.withSuccessHandler(function(url) { window.top.location.href = url + "?page=Recurring"; }).getAppUrl(); }
+    function openGoalsPage() { google.script.run.withSuccessHandler(function(url) { window.top.location.href = url + "?page=Goal"; }).getAppUrl(); }
+
+    document.addEventListener('DOMContentLoaded', function() {
+      if (window.serverChartData && window.serverChartData.length > 0) { try { renderChart(window.serverChartData); } catch (e) {} }
+      setTimeout(() => { document.querySelectorAll('.bar-fill').forEach(el => el.style.width = el.getAttribute('data-width')); document.querySelectorAll('.v-bar').forEach(el => el.style.height = el.getAttribute('data-height')); }, 100);
+      setupLinks();
+    });
+    
+    function setupLinks() { 
+      if (typeof google === "undefined" || typeof google.script === "undefined") return; 
+      google.script.run.withSuccessHandler(function(url) { 
+        document.getElementById('fab-add').href = url + '?page=Transaction Form'; 
+        document.getElementById('link-trends').href = url + '?page=WeeklyTrends'; 
+        document.getElementById('link-calendar').href = url + '?page=BudgetCalendar';
+        document.getElementById('link-scheduled-trans').href = url + '?page=ScheduledTransactions';
+        document.getElementById('link-autocat').href = url + '?page=autocat';
+        document.getElementById('link-cats').href = url + '?page=categories';
+        document.getElementById('link-recurring').href = url + '?page=Recurring'; 
+        document.getElementById('link-add-account').href = url + '?page=Add Account Form'; 
+        document.getElementById('link-update-balance').href = url + '?page=Update Balance Form'; 
+        document.getElementById('link-analysis').href = url + '?page=WeeklyAnalysis';
+        document.getElementById('link-settings').href = url + '?page=Settings';
+        document.getElementById('link-goals').href = url + '?page=Goal';
+      }).getAppUrl(); 
+    }
+    
+    // ... Chart Render Code (same as before) ...
+    function renderChart(data) {
+      // THEME-AWARE CHART
+      const isDark = (window.appTheme === 'dark');
+      const textColor = isDark ? '#ffffff' : '#1f2937'; // White vs Gray-800
+      Chart.defaults.color = isDark ? '#cbd5e1' : '#4b5563'; 
+      Chart.defaults.borderColor = isDark ? '#334155' : '#e5e7eb';
+
+      const ctx = document.getElementById('budgetPieChart').getContext('2d');
+      const labels = data.map(r => r.label);
+      const values = data.map(r => r.value);
+      const colors = ['#3b82f6', '#a855f7', '#10b981', '#f97316', '#ec4899', '#6366f1', '#eab308', '#ef4444', '#14b8a6', '#8b5cf6'];
+      const total = values.reduce((acc, val) => acc + val, 0);
+
+      new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels: labels,
+          datasets: [{
+            data: values,
+            backgroundColor: colors,
+            borderWidth: 0,
+            hoverOffset: 4
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          color: textColor, 
+          plugins: {
+            legend: {
+              position: 'bottom',
+              labels: {
+                color: textColor,
+                boxWidth: 10,
+                padding: 15,
+                font: { size: 11 },
+                generateLabels: function(chart) {
+                  const data = chart.data;
+                  if (data.labels.length && data.datasets.length) {
+                    return data.labels.map(function(label, i) {
+                      const meta = chart.getDatasetMeta(0);
+                      const style = meta.controller.getStyle(i);
+                      const value = data.datasets[0].data[i];
+                      const percentage = ((value / total) * 100).toFixed(0) + "%";
+                      return {
+                        text: `${label} (${percentage})`, 
+                        fillStyle: style.backgroundColor,
+                        strokeStyle: style.borderColor,
+                        lineWidth: style.borderWidth,
+                        hidden: isNaN(data.datasets[0].data[i]) || meta.data[i].hidden,
+                        index: i,
+                        fontColor: textColor 
+                      };
+                    });
+                  }
+                  return [];
+                }
+              }
+            },
+            tooltip: {
+              callbacks: {
+                label: function(context) {
+                  let label = context.label || '';
+                  if (label) label += ': ';
+                  if (context.parsed !== null) {
+                    label += new Intl.NumberFormat('en-US', { style: 'currency', currency: window.currencySettings.code }).format(context.parsed);
+                    const pct = ((context.parsed / total) * 100).toFixed(1) + "%";
+                    label += `  (${pct})`;
+                  }
+                  return label;
+                }
+              }
+            }
+          }
+        }
+      });
+    }
+
+    // --- MODAL LOGIC ---
+    function openAccountModal() {
+      document.getElementById('account-modal').classList.remove('hidden');
+      loadModalAccounts();
+    }
+
+    function closeAccountModal() {
+      document.getElementById('account-modal').classList.add('hidden');
+    }
+
+    function loadModalAccounts() {
+      google.script.run.withSuccessHandler(function(accounts) {
+        var container = document.getElementById('modal-account-list');
+        var html = '';
+        accounts.forEach(function(acc) {
+          var cleanName = acc.name.split(' - ')[0].trim();
+          html += `
+            <button onclick="goToTransactions('${acc.name}')" class="w-full text-left px-4 py-3 rounded-xl hover:bg-gray-100 dark:hover:bg-slate-700/50 hover:text-blue-500 dark:hover:text-blue-400 text-gray-700 dark:text-slate-300 font-medium text-sm transition flex justify-between items-center group">
+              <span>${cleanName}</span>
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" class="opacity-0 group-hover:opacity-100 text-blue-500 dark:text-blue-400"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
+            </button>
+          `;
+        });
+        container.innerHTML = html;
+      }).getFullAccountList();
+    }
+
+    function goToTransactions(accName) {
+      google.script.run.withSuccessHandler(function(url) {
+        window.top.location.href = url + "?page=Transactions&account=" + encodeURIComponent(accName);
+      }).getAppUrl();
+    }
+  </script>
+
+  <div id="account-modal" class="fixed inset-0 z-50 hidden">
+    <div class="absolute inset-0 bg-black/50 backdrop-blur-sm transition-opacity" onclick="closeAccountModal()"></div>
+    <div class="relative z-10 flex items-center justify-center h-full p-4">
+      <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden flex flex-col max-h-[95vh] border border-gray-200 dark:border-slate-700">
+        <div class="p-4 border-b border-gray-200 dark:border-slate-700 flex justify-between items-center bg-gray-50 dark:bg-slate-900">
+          <h3 class="font-bold text-gray-800 dark:text-slate-200">Select Account</h3>
+          <button onclick="closeAccountModal()" class="p-1 rounded-full hover:bg-gray-200 dark:hover:bg-slate-700 text-gray-500 dark:text-slate-400">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          </button>
+        </div>
+        <div id="modal-account-list" class="overflow-y-auto p-2 space-y-1 custom-scrollbar">
+            <p class="text-center text-sm text-gray-400 dark:text-slate-500 py-4">Loading accounts...</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
 </body>
 </html>
-
