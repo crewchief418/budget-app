@@ -142,7 +142,7 @@ async function importWorkbook(){
   setPage("dashboard");
  }catch(e){$("#importStatus").textContent="Import stopped: "+e.message;$("#startImport").disabled=false}
 }
-async function init(){try{const s=await api("/api/settings");settings=s.settings||{};if(settings.theme==="light"){document.documentElement.style.colorScheme="light"}await renderPage()}catch(e){errorView(e)}}
+async function init(){if("serviceWorker" in navigator){navigator.serviceWorker.register("/sw.js").catch(()=>{})}try{const s=await api("/api/settings");settings=s.settings||{};if(settings.theme==="light"){document.documentElement.style.colorScheme="light"}await renderPage()}catch(e){errorView(e)}}
 init();
 </script>
 </body></html>
