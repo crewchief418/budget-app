@@ -132,7 +132,7 @@ async function importWorkbook(){
   for(const [type,rows] of all){if(rows.length)await sendRows(type,rows,file.name)}
   const summary={accounts:accounts.length,categories:categories.length,transactions:0,autoRules:autoRules.length,bills:billRules.length,debts:debtItems.length,goals:goals.length,balanceHistory:balances.length,netWorthHistory:networth.length,scheduled:scheduled.length};
   await api("/api/import-batch",{method:"POST",body:JSON.stringify({type:"complete",rows:summary,filename:file.name})});
-  $("#importStatus").textContent="Import complete. "+transactions.length+" transactions, "+accounts.length+" accounts, "+categories.length+" categories and related planning data imported.";
+  $("#importStatus").textContent="Import complete. 0 transactions imported. "+accounts.length+" accounts, "+categories.length+" categories and related planning data imported. Update balances to current amounts.";
   setPage("dashboard");
  }catch(e){$("#importStatus").textContent="Import stopped: "+e.message;$("#startImport").disabled=false}
 }
