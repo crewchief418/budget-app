@@ -2,7 +2,14 @@
   "name": "Moran Budget",
   "short_name": "Budget",
   "description": "Private personal budget dashboard",
-  "icons": [{"src": "/logo.svg", "sizes": "192x192", "type": "image/svg+xml", "purpose": "any maskable"}],
+  "icons": [
+    {
+      "src": "/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
